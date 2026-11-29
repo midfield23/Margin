@@ -26,6 +26,21 @@ const MarginMarkdown = (() => {
       return `\u0001${images.length - 1}\u0001`;
     });
     s = esc(s);
+    // <br> is the one HTML tag let through, as in Obsidian (table cells use it for line breaks).
+    // It is matched after escaping, so only the exact tag is restored, never other markup.
+    // A break at the very start or end of the text is dropped: it would only add an empty line.
+    // Split, then trim at the breaks, instead of one regex with \s* on both sides: that one
+    // rescans long runs of spaces from every position and goes quadratic.
+    const parts = s.split(/&lt;br\s*\/?&gt;/i);
+    if (parts.length > 1) {
+      const lines = parts.map((p, k) => {
+        let t = k > 0 ? p.trimStart() : p;
+        return k < parts.length - 1 ? t.trimEnd() : t;
+      });
+      while (lines.length > 1 && lines[0].trim() === '') lines.shift();
+      while (lines.length > 1 && lines[lines.length - 1].trim() === '') lines.pop();
+      s = lines.join('<br>');
+    }
     s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/(^|[^*])\*(?!\s)(.+?)\*(?!\*)/g, '$1<em>$2</em>');
     s = s.replace(/~~(.+?)~~/g, '<del>$1</del>');

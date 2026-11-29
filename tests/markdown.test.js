@@ -9,6 +9,13 @@ describe('markdown', () => {
     expect(md.render('![x"><img onerror=1>](margin:a)', { imageUrl: () => null })).not.toContain('<img onerror');
   });
 
+  it('turns <br> into a line break and nothing else', () => {
+    expect(md.render('| a | b |\n|---|---|\n| bloom <br> | one<br>two<br> |')).toContain('<td>bloom</td><td>one<br>two</td>');
+    expect(md.render('x<BR/>y<br />z')).toBe('<p>x<br>y<br>z</p>');
+    expect(md.render('`a<br>b`')).toBe('<p><code>a&lt;br&gt;b</code></p>');
+    expect(md.render('<br onclick=1>')).toBe('<p>&lt;br onclick=1&gt;</p>');
+  });
+
   it('renders inline formatting', () => {
     expect(md.render('**loud** and *soft* and `1176` and ~~old~~')).toBe(
       '<p><strong>loud</strong> and <em>soft</em> and <code>1176</code> and <del>old</del></p>',

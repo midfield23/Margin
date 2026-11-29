@@ -108,6 +108,9 @@
     .rendered .table { overflow-x: auto; margin: 0 0 12px; }
     .rendered table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
     .rendered th, .rendered td { border: 1px solid var(--line2); padding: 7px 10px; text-align: left; vertical-align: top; }
+    /* .rendered's overflow-wrap: anywhere lets a table squeeze a column below its longest word
+       ("SmartCh|ain"). Cells wrap at spaces only; a too-wide table scrolls inside .table. */
+    .rendered th, .rendered td { overflow-wrap: normal; }
     .rendered th { background: var(--bar); color: var(--label); font-weight: 600; }
     .rendered tbody tr:nth-child(even) td { background: rgba(255,255,255,.025); }
     .note-img { display: block; max-width: 100%; border-radius: 5px; margin: 6px 0; cursor: zoom-in; border: 1px solid var(--line); }

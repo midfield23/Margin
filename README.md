@@ -24,6 +24,8 @@ Notes for every track and bus in LUNA, in the side panel next to the Timeline or
 
 ## Install
 
+**[Download the latest release](https://github.com/midfield23/Margin/releases/latest)**, then double-click `Margin.lunaaddon`. LUNA installs it.
+
 Requires LUNA 3.1.2 or later. In a session choose **Add Ons > Browsers > Margin** (Timeline
 or Mixer page). Margin can also open as a floating window, if your LUNA lets you move an
 Add On between hosts.
@@ -73,6 +75,10 @@ Open **⋯ > Diagnostics**:
 2. Press **Test storage sizes**. It writes 0.1, 0.5, 1 and 4 MB to a scratch field, reads
    each back and removes it. That shows how large an image LUNA's session storage takes.
 
-## License
+## Licence
 
-MIT. See [LICENSE](LICENSE).
+Margin is free software under the [GNU General Public License v3.0](LICENSE). See [NOTICE](NOTICE) for trademarks and credits. The package also includes UA's LUNA Builder SDK bundle (`vendor/luna.global.js`), which is under the Apache License 2.0. Its `LICENSE` and `NOTICE` ship beside it in `vendor/`.
+
+## Credits
+
+Built with [UA's LUNA Builder SDK](https://github.com/uaudio-labs/luna-builder-sdk). The Markdown follows Obsidian's flavour. Margin can import notes left by elderberry's Track Notes add-on, and contains none of its code. Made by John Mulholland at [Tobacco Road Studios](https://tobaccoroadstudios.com).

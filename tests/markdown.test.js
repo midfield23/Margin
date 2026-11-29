@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+
+await import('../markdown.js');
+const md = globalThis.MarginMarkdown;
+
+describe('markdown', () => {
+  it('escapes HTML in notes', () => {
+    expect(md.render('<script>alert(1)</script>')).toBe('<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>');
+    expect(md.render('![x"><img onerror=1>](margin:a)', { imageUrl: () => null })).not.toContain('<img onerror');
+  });
+
+  it('renders inline formatting', () => {
+    expect(md.render('**loud** and *soft* and `1176` and ~~old~~')).toBe(
+      '<p><strong>loud</strong> and <em>soft</em> and <code>1176</code> and <del>old</del></p>',
+    );
+    expect(md.render('`**not bold**`')).toBe('<p><code>**not bold**</code></p>');
+  });
+
+  it('renders headings, lists, quotes and rules', () => {
+    expect(md.render('# Vocal')).toBe('<h3>Vocal</h3>');
+    expect(md.render('- one\n- two')).toBe('<ul><li>one</li><li>two</li></ul>');
+    expect(md.render('1. one\n2. two')).toBe('<ol><li>one</li><li>two</li></ol>');
+    expect(md.render('> client said')).toBe('<blockquote>client said</blockquote>');
+    expect(md.render('a\n---\nb')).toBe('<p>a</p><hr><p>b</p>');
+  });
+
+  it('renders checklists that know their source line', () => {
+    const html = md.render('Todo\n- [ ] ride\n- [x] kick');
+    expect(html).toContain('<input type="checkbox" data-line="1">');
+    expect(html).toContain('data-line="2" checked');
+    expect(md.toggleTask('- [ ] ride\n- [x] kick', 0)).toBe('- [x] ride\n- [x] kick');
+    expect(md.toggleTask('- [ ] ride\n- [x] kick', 1)).toBe('- [ ] ride\n- [ ] kick');
+    expect(md.toggleTask('plain', 0)).toBe('plain');
+    expect(md.taskCounts('- [ ] a\n- [x] b\n- [X] c')).toEqual({ open: 1, done: 2 });
+  });
+
+  it('keeps fenced code as it is', () => {
+    expect(md.render('```\n**x** <y>\n```')).toBe('<pre><code>**x** &lt;y&gt;</code></pre>');
+  });
+
+  it('resolves margin images through the caller', () => {
+    const html = md.render('![eq curve](margin:img1)', { imageUrl: (id) => (id === 'img1' ? 'data:image/png;base64,AA==' : null) });
+    expect(html).toContain('<img class="note-img" src="data:image/png;base64,AA==" alt="eq curve" data-image="img1">');
+    expect(md.render('![x](margin:nope)', { imageUrl: () => null })).toContain('image not found');
+    expect(md.imageIds('a ![](margin:one) b ![x](margin:two)')).toEqual(['one', 'two']);
+  });
+
+  it('shows links as text, never as a link out of LUNA', () => {
+    expect(md.render('[UA](https://uaudio.com)')).toBe('<p><span class="link" title="https://uaudio.com">UA</span></p>');
+  });
+});

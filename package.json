@@ -1,0 +1,20 @@
+{
+  "name": "margin",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Margin, notes for every track and bus in LUNA's side panel. A LUNA Add On built with @uaudio/luna-builder-sdk",
+  "scripts": {
+    "vendor": "mkdir -p vendor && cp ../../luna-builder-sdk/dist/luna.global.js vendor/",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "serve": "ua-builder serve",
+    "install-addon": "ua-builder install",
+    "pack": "ua-builder pack"
+  },
+  "devDependencies": {
+    "@uaudio/luna-builder-sdk": "file:../../luna-builder-sdk",
+    "vite": "8.3.0",
+    "vitest": "5.0.1"
+  }
+}

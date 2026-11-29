@@ -1,0 +1,73 @@
+# Margin
+
+Notes for every track and bus in LUNA, in the side panel next to the Timeline or Mixer.
+
+- **Tracks and buses.** Audio and instrument tracks, aux buses, folders and the master bus
+  each get their own note. A **Mix notes** pad at the top holds notes for the whole mix.
+- **Follows LUNA's selection**, or shows **every channel with a note**, or **every channel**.
+  The search field looks through every name and note.
+- **Markdown.** `**bold**`, `*italic*`, `# headings`, lists, `> quotes`, `` `code` ``, and
+  `- [ ]` checklists you can tick in the panel. A pad's header counts open and done items.
+- **Images.** Paste a screenshot or drop an image onto a pad. It is shrunk to fit
+  1600 px and about 600 KB, and saved in the session.
+- **Saved in the session.** Notes travel with the session to another computer. They never
+  go into LUNA's undo history, so ⌘Z only undoes your mix.
+- **◎** on a pad's header selects that track or bus in LUNA.
+- **⋯ menu:** collapse or expand all, copy every note as one Markdown document (for a
+  revision email), import notes from elderberry's Track Notes, remove images no note uses,
+  and Diagnostics.
+
+## Install
+
+Requires LUNA 3.1.2 or later. In a session choose **Add Ons > Browsers > Margin** (Timeline
+or Mixer page). Margin can also open as a floating window, if your LUNA lets you move an
+Add On between hosts.
+
+## Develop
+
+Built with Universal Audio's LUNA Builder SDK, expected at `~/luna-builder-sdk` (built,
+with `dist/`). From this folder:
+
+```sh
+npm install
+npm run vendor            # copy the SDK's script-tag bundle into vendor/
+npm test                  # against the SDK's mock engine; LUNA is not needed
+npx ua-builder serve      # http://localhost:8790/ ; with LUNA running it shows live data
+npx ua-builder install    # link this folder into LUNA's Add Ons folder
+npx ua-builder pack       # build Margin.lunaaddon
+```
+
+| File | Purpose |
+|---|---|
+| `manifest.json` | What LUNA reads: id, side-panel target, entry page. |
+| `index.html` | The page and its styles. |
+| `markdown.js` | A small, safe Markdown renderer (escapes everything; no network). |
+| `logic.js` | Channels, selection, notes, images, import and export. No DOM; the tests cover it. |
+| `main.js` | DOM wiring: connect, follow the session and selection, render, edit, save. |
+| `tests/` | Vitest against `Luna.MockEngine`. |
+
+### Storage
+
+Session storage, never undoable:
+
+| Context | Record | Fields |
+|---|---|---|
+| `com.tobaccoroadstudios.margin.notes` | channel id, or `mix` | `text`, `collapsed`, `updated` |
+| `com.tobaccoroadstudios.margin.images` | image id | `data` (a `data:` URL), `owner`, `bytes`, `added` |
+| `com.tobaccoroadstudios.margin.meta` | `import` | `trackNotes` |
+
+A note shows an image with `![alt](margin:<image id>)`.
+
+### Still to check in LUNA
+
+Open **⋯ > Diagnostics**:
+
+1. Click an aux bus, a folder and the master bus, on the Timeline and on the Mixer. The
+   `selectionTracks` and `lastSelectedTrack` lines show whether LUNA reports bus selection.
+   If it does not, use **With notes** or **All** for buses.
+2. Press **Test storage sizes**. It writes 0.1, 0.5, 1 and 4 MB to a scratch field, reads
+   each back and removes it. That shows how large an image LUNA's session storage takes.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

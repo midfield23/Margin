@@ -18,8 +18,8 @@ describe('markdown', () => {
 
   it('renders headings, lists, quotes and rules', () => {
     expect(md.render('# Vocal')).toBe('<h3>Vocal</h3>');
-    expect(md.render('- one\n- two')).toBe('<ul><li>one</li><li>two</li></ul>');
-    expect(md.render('1. one\n2. two')).toBe('<ol><li>one</li><li>two</li></ol>');
+    expect(md.render('- one\n- two')).toBe('<ul><li data-line="0">one</li><li data-line="1">two</li></ul>');
+    expect(md.render('1. one\n2. two')).toBe('<ol><li data-line="0">one</li><li data-line="1">two</li></ol>');
     expect(md.render('> client said')).toBe('<blockquote><p>client said</p></blockquote>');
     expect(md.render('a\n---\nb')).toBe('<p>a</p><hr><p>b</p>');
   });
@@ -69,7 +69,7 @@ describe('Obsidian flavour', () => {
   const html = md.render(note);
 
   it('renders callouts with lists inside, folding with - or +', () => {
-    expect(html).toContain('<div class="callout callout-success"><div class="callout-title">Goals</div><div class="callout-body"><ul><li>Cohesive kit</li>');
+    expect(html).toContain('<div class="callout callout-success"><div class="callout-title">Goals</div><div class="callout-body"><ul><li data-line="3">Cohesive kit</li>');
     expect(html).toContain('<details class="callout callout-example"><summary class="callout-title">Usage</summary>');
   });
 
@@ -85,7 +85,30 @@ describe('Obsidian flavour', () => {
   });
 
   it('renders a plain quote holding a list, highlights and wiki links', () => {
-    expect(md.render('> - one\n> - two')).toBe('<blockquote><ul><li>one</li><li>two</li></ul></blockquote>');
+    expect(md.render('> - one\n> - two')).toBe('<blockquote><ul><li data-line="0">one</li><li data-line="1">two</li></ul></blockquote>');
     expect(md.render('==hot== [[Drum Bus|bus]]')).toBe('<p><mark>hot</mark> <span class="link" title="Drum Bus">bus</span></p>');
+  });
+});
+
+describe('blocks', () => {
+  const note = ['Intro line', 'still intro', '', '- a', '- [ ] b', '', '> [!tip] T', '> body', '| x | y |', '|---|---|', '| 1 | 2 |', '## Head', '```', 'code', '```', '---', 'end'].join('\n');
+
+  it('splits a note the way it renders', () => {
+    expect(md.blocks(note).map((b) => [b.start, b.end, b.kind])).toEqual([
+      [0, 1, 'paragraph'],
+      [3, 4, 'list'],
+      [6, 7, 'quote'],
+      [8, 10, 'table'],
+      [11, 11, 'heading'],
+      [12, 14, 'code'],
+      [15, 15, 'rule'],
+      [16, 16, 'paragraph'],
+    ]);
+    expect(md.blocks('')).toEqual([]);
+  });
+
+  it('renders one block with its source line numbers', () => {
+    expect(md.renderRange(note, 3, 4)).toContain('<input type="checkbox" data-line="4">');
+    expect(md.renderRange(note, 8, 10)).toContain('<td>1</td>');
   });
 });

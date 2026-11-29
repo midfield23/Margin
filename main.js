@@ -149,7 +149,7 @@ async function shrinkImage(blob) {
   }
 }
 
-/** Store image files and put their markdown into a pad's note at the cursor. */
+/** Store image files and put their markdown where the user is typing, or at the end. */
 async function addImages(id, files) {
   const pad = pads.get(id);
   if (!pad) return;
@@ -166,61 +166,205 @@ async function addImages(id, files) {
     }
   }
   if (!snippets.length || session !== bound) return;
-  const ta = pad.textarea;
-  const text = ta.value;
-  const at = pad.editing ? ta.selectionStart : text.length;
-  const before = text.slice(0, at);
-  const insert = `${before && !before.endsWith('\n') ? '\n' : ''}${snippets.join('\n')}\n`;
-  ta.value = before + insert + text.slice(at);
-  saveSoon(id, ta.value);
-  if (pad.editing) {
-    ta.selectionStart = ta.selectionEnd = at + insert.length;
-    fitHeight(ta);
+  const ta = pad.editor?.ta;
+  if (ta) {
+    const at = ta.selectionStart;
+    const before = ta.value.slice(0, at);
+    const insert = `${before && !before.endsWith('\n') ? '\n' : ''}${snippets.join('\n')}\n`;
+    ta.setRangeText(insert, at, ta.selectionEnd, 'end');
+    ta.dispatchEvent(new Event('input'));
   } else {
+    setText(pad, `${pad.text.trimEnd()}${pad.text.trim() ? '\n\n' : ''}${snippets.join('\n')}`);
     saveNow(id);
     paintRendered(pad);
   }
 }
 
 // ---- pads -------------------------------------------------------------------------------
+//
+// A pad shows its note as a column of blocks (MarginMarkdown.blocks: a paragraph, a list, a
+// quote or callout, a table...). Clicking a block swaps just that block for a textarea with
+// its Markdown, as Obsidian's live preview does; every other block stays formatted. The
+// arrow keys move between blocks. "Edit as Markdown" opens the whole note in one textarea.
+// pad.text is the note as the user has it now; pad.editor the open textarea, if any:
+// { ta, start, end, whole } with start..end the source lines it holds.
 
 function fitHeight(textarea) {
   textarea.style.height = 'auto';
   textarea.style.height = `${textarea.scrollHeight + 2}px`;
 }
 
-function paintRendered(pad) {
-  const text = pad.textarea.value;
-  const empty = text.trim() === '';
-  pad.rendered.classList.toggle('empty', empty);
-  pad.rendered.innerHTML = empty
-    ? MarginMarkdown.escape(pad.id === Margin.MIX_ID ? 'Notes for the whole mix…' : 'Add a note…')
-    : MarginMarkdown.render(text, { imageUrl: (imageId) => Margin.imageUrl(session, imageId) });
-  pad.preview.textContent = Margin.preview(text);
-  const { open, done } = MarginMarkdown.taskCounts(text);
+function setText(pad, text) {
+  pad.text = text;
+  saveSoon(pad.id, text);
+  paintHeader(pad);
+}
+
+function paintHeader(pad) {
+  pad.preview.textContent = Margin.preview(pad.text);
+  const { open, done } = MarginMarkdown.taskCounts(pad.text);
   pad.tasks.hidden = open + done === 0;
   pad.tasks.textContent = `☐ ${done}/${open + done}`;
   pad.tasks.className = `tasks ${open ? 'open' : 'done'}`;
 }
 
-function startEditing(pad) {
-  if (pad.editing) return;
-  pad.editing = true;
-  pad.el.classList.add('editing');
-  pad.rendered.hidden = true;
-  pad.textarea.hidden = false;
-  fitHeight(pad.textarea);
-  pad.textarea.focus();
+function paintRendered(pad) {
+  paintHeader(pad);
+  if (pad.editor) return; // never repaint under the user's caret
+  const text = pad.text;
+  const parts = MarginMarkdown.blocks(text);
+  if (!parts.length) {
+    pad.rendered.innerHTML = `<div class="blk placeholder">${pad.id === Margin.MIX_ID ? 'Notes for the whole mix…' : 'Add a note…'}</div>`;
+    return;
+  }
+  const imageUrl = (imageId) => Margin.imageUrl(session, imageId);
+  pad.rendered.innerHTML = parts
+    .map((b) => `<div class="blk blk-${b.kind}" data-start="${b.start}" data-end="${b.end}">${MarginMarkdown.renderRange(text, b.start, b.end, { imageUrl })}</div>`)
+    .join('');
 }
 
-function stopEditing(pad) {
-  if (!pad.editing) return;
-  pad.editing = false;
-  pad.el.classList.remove('editing');
-  pad.textarea.hidden = true;
-  pad.rendered.hidden = false;
+/** Close the open textarea, if any, and show the note formatted. */
+function finishEditing(pad, { repaint = true, tidy = true } = {}) {
+  const ed = pad.editor;
+  if (!ed) return;
+  pad.editor = null;
+  pad.el.classList.remove('editing', 'source');
+  ed.ta.onblur = null;
+  ed.ta.remove();
+  // Blank lines left at the end of a note mean nothing; drop them.
+  const trimmed = pad.text.replace(/\s+$/, '');
+  if (tidy && trimmed !== pad.text) setText(pad, trimmed);
   saveNow(pad.id);
+  if (repaint) paintRendered(pad);
+}
+
+/**
+ * Open lines start..end of the note for editing, in place of their block. `caret` is
+ * 'start', 'end' or a source line whose end the caret goes to.
+ */
+function editLines(pad, start, end, caret = 'end', { whole = false } = {}) {
+  finishEditing(pad, { repaint: false, tidy: false });
   paintRendered(pad);
+  const lines = pad.text.split('\n');
+  const ta = document.createElement('textarea');
+  ta.className = whole ? 'whole' : 'blk-edit';
+  ta.spellcheck = true;
+  ta.placeholder = whole ? 'Markdown' : 'Type here. **bold**, - [ ] to-do, # heading, > [!tip] callout';
+  ta.value = lines.slice(start, end + 1).join('\n');
+  const ed = { ta, start, end, origEnd: end, whole };
+  pad.editor = ed;
+  pad.el.classList.add('editing');
+  pad.el.classList.toggle('source', whole);
+
+  // Put the textarea where its block was.
+  const blockEl = whole ? null : pad.rendered.querySelector(`.blk[data-start="${start}"]`);
+  if (whole) {
+    pad.rendered.innerHTML = '';
+    pad.rendered.appendChild(ta);
+  } else if (blockEl) {
+    blockEl.replaceWith(ta);
+  } else {
+    // A new block: after the block that ends just before it, or at the end.
+    const prev = [...pad.rendered.querySelectorAll('.blk[data-end]')].filter((b) => Number(b.dataset.end) < start).pop();
+    pad.rendered.querySelector('.placeholder')?.remove();
+    if (prev) prev.after(ta);
+    else pad.rendered.prepend(ta);
+  }
+  fitHeight(ta);
+  ta.focus();
+  if (caret === 'start') ta.selectionStart = ta.selectionEnd = 0;
+  else if (typeof caret === 'number') {
+    const upTo = lines.slice(start, Math.min(Math.max(caret, start), end) + 1).join('\n').length;
+    ta.selectionStart = ta.selectionEnd = upTo;
+  } else ta.selectionStart = ta.selectionEnd = ta.value.length;
+
+  ta.oninput = () => {
+    const all = pad.text.split('\n');
+    const mine = ta.value.split('\n');
+    all.splice(ed.start, ed.end - ed.start + 1, ...mine);
+    ed.end = ed.start + mine.length - 1;
+    setText(pad, all.join('\n'));
+    fitHeight(ta);
+  };
+  ta.onblur = () => finishEditing(pad);
+  ta.onkeydown = (e) => onEditorKey(pad, ed, e);
+  ta.onpaste = (e) => {
+    const files = [...(e.clipboardData?.items ?? [])].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter(Boolean);
+    if (!files.length) return;
+    e.preventDefault();
+    addImages(pad.id, files);
+  };
+}
+
+/** Open the block holding source line `line`, or a new block there. */
+function editBlockAt(pad, line, caret) {
+  const b = MarginMarkdown.blocks(pad.text).find((x) => x.start <= line && line <= x.end);
+  if (b) editLines(pad, b.start, b.end, caret ?? 'end');
+}
+
+/** Add an empty block after the note's last line and open it. */
+function editNewBlock(pad) {
+  finishEditing(pad, { repaint: false });
+  const body = pad.text.replace(/\s+$/, '');
+  const lines = body ? [...body.split('\n'), '', ''] : [''];
+  pad.text = lines.join('\n');
+  editLines(pad, lines.length - 1, lines.length - 1, 'end');
+}
+
+function onEditorKey(pad, ed, e) {
+  const ta = ed.ta;
+  if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+    e.preventDefault();
+    ta.blur();
+    return;
+  }
+  if (!ed.whole && !e.shiftKey && !e.altKey && !e.metaKey && ta.selectionStart === ta.selectionEnd) {
+    const onFirstLine = !ta.value.slice(0, ta.selectionStart).includes('\n');
+    const onLastLine = !ta.value.slice(ta.selectionEnd).includes('\n');
+    if (e.key === 'ArrowUp' && onFirstLine) {
+      const prev = MarginMarkdown.blocks(pad.text).filter((b) => b.end < ed.start).pop();
+      if (prev) {
+        e.preventDefault();
+        editLines(pad, prev.start, prev.end, 'end');
+      }
+      return;
+    }
+    if (e.key === 'ArrowDown' && onLastLine) {
+      const next = MarginMarkdown.blocks(pad.text).find((b) => b.start > ed.end);
+      e.preventDefault();
+      if (next) editLines(pad, next.start, next.end, 'start');
+      else if (ta.value.trim()) editNewBlock(pad);
+      return;
+    }
+    // Enter on an empty last line ends this block and starts a new one below it.
+    if (e.key === 'Enter' && onLastLine && ta.value.trim() !== '' && /(^|\n)$/.test(ta.value.slice(0, ta.selectionStart)) && !/^\s*```/.test(ta.value)) {
+      e.preventDefault();
+      ta.value = ta.value.replace(/\n$/, '');
+      ta.oninput();
+      const at = ed.end + 2;
+      const all = pad.text.split('\n');
+      all.splice(ed.end + 1, 0, '', '');
+      pad.text = all.join('\n');
+      editLines(pad, at, at, 'end');
+      return;
+    }
+  }
+  // Continue a list or checklist on Enter.
+  if (e.key === 'Enter' && !e.shiftKey && ta.selectionStart === ta.selectionEnd) {
+    const start = ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+    const line = ta.value.slice(start, ta.selectionStart);
+    const m = /^((?:\s*> ?)*\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)[.)] )(.*)$/.exec(line);
+    if (!m) return;
+    e.preventDefault();
+    if (m[4].trim() === '') {
+      // An empty item ends the list.
+      ta.setRangeText(m[1].replace(/\s+$/, ''), start, ta.selectionStart, 'end');
+    } else {
+      const marker = m[3] ? `${Number(m[3]) + 1}. ` : m[2].replace(/\[[xX]\]/, '[ ]');
+      ta.setRangeText(`\n${m[1]}${marker}`, ta.selectionStart, ta.selectionStart, 'end');
+    }
+    ta.oninput();
+  }
 }
 
 function createPad(id) {
@@ -241,13 +385,14 @@ function createPad(id) {
     </div>
     <div class="body">
       <div class="rendered"></div>
-      <textarea hidden spellcheck="true" placeholder="Markdown: **bold**, - [ ] to-do, # heading. Paste or drop images."></textarea>
-      <div class="hint"><span>Markdown · paste or drop images · Esc to finish</span><button type="button" class="add-image">Add image…</button></div>
+      <div class="hint"><span>Esc to finish · ↑↓ between blocks · paste images</span>
+        <span><button type="button" class="add-image">Image…</button> · <button type="button" class="source-toggle">Edit as Markdown</button></span></div>
     </div>`;
   const pad = {
     id,
     el,
-    editing: false,
+    text: '',
+    editor: null,
     head: el.querySelector('.head'),
     swatch: el.querySelector('.swatch'),
     name: el.querySelector('.name'),
@@ -257,74 +402,73 @@ function createPad(id) {
     updated: el.querySelector('.updated'),
     pick: el.querySelector('.pick'),
     rendered: el.querySelector('.rendered'),
-    textarea: el.querySelector('textarea'),
   };
 
   pad.head.onclick = (e) => {
     if (e.target === pad.pick) return;
+    finishEditing(pad);
     setCollapsed(id, !el.classList.contains('collapsed'));
   };
   pad.pick.onclick = () => Margin.select(session, id).catch((e) => toast(`LUNA did not select it: ${e.message ?? e}`));
 
-  pad.rendered.onclick = (e) => {
+  // mousedown, not click: it comes before the open textarea's blur, so the block under the
+  // pointer can be found before anything is repainted.
+  pad.rendered.onmousedown = (e) => {
+    if (e.target.tagName === 'TEXTAREA' || e.button !== 0) return;
     const box = e.target.closest('input[type=checkbox]');
     if (box) {
-      const next = MarginMarkdown.toggleTask(pad.textarea.value, Number(box.dataset.line));
-      pad.textarea.value = next;
-      saveSoon(id, next);
+      e.preventDefault();
+      finishEditing(pad);
+      setText(pad, MarginMarkdown.toggleTask(pad.text, Number(box.dataset.line)));
       saveNow(id);
       paintRendered(pad);
       return;
     }
     if (e.target.classList.contains('note-img')) {
+      e.preventDefault();
       $('lightbox').querySelector('img').src = e.target.src;
       $('lightbox').hidden = false;
       return;
     }
-    startEditing(pad);
+    if (e.target.closest('summary')) return; // fold or unfold a callout
+    e.preventDefault();
+    const blk = e.target.closest('.blk[data-start]');
+    const ed = pad.editor;
+    if (!blk) {
+      if (ed && !ed.whole && !ed.ta.value.trim()) return ed.ta.focus(); // already in a new block
+      return editNewBlock(pad);
+    }
+    // Lines after the block being edited move by however many lines it gained or lost.
+    let start = Number(blk.dataset.start);
+    const lineEl = e.target.closest('[data-line]');
+    let caretLine = lineEl ? Number(lineEl.dataset.line) : null;
+    if (ed && !ed.whole) {
+      const shift = ed.end - ed.origEnd; // blocks on screen were drawn before this edit
+      if (start > ed.start) {
+        start += shift;
+        if (caretLine !== null) caretLine += shift;
+      }
+    }
+    finishEditing(pad, { repaint: false });
+    editBlockAt(pad, start, caretLine ?? 'end');
   };
 
-  const ta = pad.textarea;
-  ta.oninput = () => {
-    fitHeight(ta);
-    saveSoon(id, ta.value);
-  };
-  ta.onblur = () => stopEditing(pad);
-  ta.onkeydown = (e) => {
-    if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
-      e.preventDefault();
-      ta.blur();
-      return;
-    }
-    // Continue a list or checklist on Enter.
-    if (e.key === 'Enter' && !e.shiftKey && ta.selectionStart === ta.selectionEnd) {
-      const start = ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1;
-      const line = ta.value.slice(start, ta.selectionStart);
-      const m = /^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)[.)] )(.*)$/.exec(line);
-      if (!m) return;
-      e.preventDefault();
-      if (m[4].trim() === '') {
-        // An empty item ends the list.
-        ta.setRangeText('', start, ta.selectionStart, 'end');
-      } else {
-        const marker = m[3] ? `${Number(m[3]) + 1}. ` : m[2].replace(/\[[xX]\]/, '[ ]');
-        ta.setRangeText(`\n${m[1]}${marker}`, ta.selectionStart, ta.selectionStart, 'end');
-      }
-      ta.oninput();
-    }
-  };
-  ta.onpaste = (e) => {
-    const files = [...(e.clipboardData?.items ?? [])].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter(Boolean);
-    if (!files.length) return;
-    e.preventDefault();
-    addImages(id, files);
-  };
   el.querySelector('.add-image').onmousedown = (e) => e.preventDefault(); // keep the textarea focused
   el.querySelector('.add-image').onclick = () => {
     const input = $('file');
     input.value = '';
     input.onchange = () => addImages(id, [...input.files]);
     input.click();
+  };
+  const toggle = el.querySelector('.source-toggle');
+  toggle.onmousedown = (e) => e.preventDefault();
+  toggle.onclick = () => {
+    const whole = pad.editor?.whole;
+    finishEditing(pad);
+    if (!whole) {
+      const n = pad.text.split('\n').length;
+      editLines(pad, 0, n - 1, 'end', { whole: true });
+    }
   };
 
   // HTML drops (LUNA's own path drops are not readable by the page).
@@ -349,7 +493,8 @@ function createPad(id) {
 
 /** Bring a pad up to date with a row, without disturbing a note being typed. */
 function paintPad(pad, row) {
-  pad.el.className = `pad kind-${row.kind}${row.kind === 'mix' ? ' mix' : ''}${pad.editing ? ' editing' : ''}`;
+  const keep = ['editing', 'source', 'drop'].filter((c) => pad.el.classList.contains(c));
+  pad.el.className = ['pad', `kind-${row.kind}`, ...(row.kind === 'mix' ? ['mix'] : []), ...keep].join(' ');
   pad.name.textContent = row.name;
   pad.badge.textContent = BADGE[row.kind] ?? '';
   pad.badge.hidden = !BADGE[row.kind];
@@ -361,9 +506,9 @@ function paintPad(pad, row) {
   pad.el.classList.toggle('focused', row.focused);
   const collapsed = folding.get(row.id) ?? (row.kind === 'mix' ? !view.mixOpen : row.collapsed);
   pad.el.classList.toggle('collapsed', collapsed);
-  const busy = pad.editing || pending.has(row.id);
-  if (!busy && pad.textarea.value !== row.text) pad.textarea.value = row.text;
-  if (!pad.editing) paintRendered(pad);
+  const busy = pad.editor || pending.has(row.id);
+  if (!busy && pad.text !== row.text) pad.text = row.text;
+  if (!pad.editor) paintRendered(pad);
 }
 
 function padFor(id) {
@@ -642,7 +787,7 @@ async function connect() {
     if (document.visibilityState === 'hidden') saveAllNow();
   });
   window.addEventListener('resize', () => {
-    for (const pad of pads.values()) if (pad.editing) fitHeight(pad.textarea);
+    for (const pad of pads.values()) if (pad.editor) fitHeight(pad.editor.ta);
   });
   await bindSession();
 }

@@ -153,16 +153,16 @@ const MarginMarkdown = (() => {
         openList('ul');
         const done = m[2] !== ' ';
         out.push(
-          `<li class="task${done ? ' done' : ''}"><input type="checkbox" data-line="${base + i}"${done ? ' checked' : ''}><span>${inline(m[3], imageUrl)}</span></li>`,
+          `<li class="task${done ? ' done' : ''}" data-line="${base + i}"><input type="checkbox" data-line="${base + i}"${done ? ' checked' : ''}><span>${inline(m[3], imageUrl)}</span></li>`,
         );
       } else if ((m = BULLET.exec(line))) {
         flushPara();
         openList('ul');
-        out.push(`<li${m[1].length >= 2 ? ' class="sub"' : ''}>${inline(m[2], imageUrl)}</li>`);
+        out.push(`<li data-line="${base + i}"${m[1].length >= 2 ? ' class="sub"' : ''}>${inline(m[2], imageUrl)}</li>`);
       } else if ((m = NUMBER.exec(line))) {
         flushPara();
         openList('ol');
-        out.push(`<li>${inline(m[2], imageUrl)}</li>`);
+        out.push(`<li data-line="${base + i}">${inline(m[2], imageUrl)}</li>`);
       } else {
         closeList();
         para.push(inline(line, imageUrl));
@@ -175,6 +175,60 @@ const MarginMarkdown = (() => {
   /** Render a whole note. `imageUrl(id)` returns a src for an image id, or null. */
   function render(text, { imageUrl } = {}) {
     return block(String(text ?? '').split('\n'), 0, imageUrl);
+  }
+
+  /** Render source lines `start`..`end` (inclusive) of a note; checkboxes keep their line. */
+  function renderRange(text, start, end, { imageUrl } = {}) {
+    return block(String(text ?? '').split('\n').slice(start, end + 1), start, imageUrl);
+  }
+
+  const FENCE = /^\s*```/;
+  const LIST = /^\s*([-*+] |\d+[.)] )/;
+  const HR = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/;
+  function kindOf(lines, i) {
+    const line = lines[i];
+    if (FENCE.test(line)) return 'code';
+    if (line.trim() === '') return 'blank';
+    if (QUOTE.test(line)) return 'quote';
+    if (line.includes('|') && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]) && lines[i + 1].includes('-')) return 'table';
+    if (/^#{1,6} /.test(line)) return 'heading';
+    if (HR.test(line)) return 'rule';
+    if (LIST.test(line)) return 'list';
+    return 'paragraph';
+  }
+
+  /**
+   * The note's blocks, as the renderer sees them: `[{ start, end, kind }]`, line indices
+   * inclusive, blank lines between them left out. Each block can be shown and edited alone.
+   */
+  function blocks(text) {
+    const lines = String(text ?? '').split('\n');
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const kind = kindOf(lines, i);
+      if (kind === 'blank') {
+        i++;
+        continue;
+      }
+      const start = i;
+      if (kind === 'code') {
+        i++;
+        while (i < lines.length && !FENCE.test(lines[i])) i++;
+        i = Math.min(i, lines.length - 1) + 1;
+      } else if (kind === 'quote') {
+        while (i < lines.length && QUOTE.test(lines[i])) i++;
+      } else if (kind === 'table') {
+        i += 2;
+        while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') i++;
+      } else if (kind === 'heading' || kind === 'rule') {
+        i++;
+      } else {
+        while (i < lines.length && kindOf(lines, i) === kind) i++;
+      }
+      out.push({ start, end: i - 1, kind });
+    }
+    return out;
   }
 
   /** A task line, also inside quotes: [prefix, box]. */
@@ -205,7 +259,7 @@ const MarginMarkdown = (() => {
     return [...String(text ?? '').matchAll(/!\[[^\]]*\]\(margin:([A-Za-z0-9_-]+)\)/g)].map((m) => m[1]);
   }
 
-  return { render, toggleTask, taskCounts, imageIds, escape: esc };
+  return { render, renderRange, blocks, toggleTask, taskCounts, imageIds, escape: esc };
 })();
 
 globalThis.MarginMarkdown = MarginMarkdown;

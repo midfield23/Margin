@@ -65,12 +65,18 @@
     .body { border-top: 1px solid var(--line); position: relative; }
     .pad.drop .body { outline: 2px dashed var(--accent); outline-offset: -4px; }
 
-    textarea { display: block; width: 100%; min-height: 64px; resize: none; overflow: hidden; border: 0; outline: none; background: var(--well);
-      color: var(--text); font: 12.5px/1.5 var(--mono); padding: 8px 10px; }
+    textarea { display: block; width: 100%; resize: none; overflow: hidden; outline: none; color: var(--text); }
+    textarea.blk-edit { min-height: 24px; margin: 0 0 6px; padding: 3px 7px; border: 0; border-radius: 4px; background: var(--well);
+      box-shadow: inset 2px 0 0 var(--accent); font: 13px/1.45 -apple-system, "Helvetica Neue", Helvetica, sans-serif; }
+    textarea.whole { min-height: 90px; margin: -7px -10px -9px; width: calc(100% + 20px); padding: 8px 10px; border: 0; background: var(--well);
+      font: 12.5px/1.5 var(--mono); }
     .rendered { padding: 7px 10px 9px; cursor: text; min-height: 34px; overflow-wrap: anywhere; }
-    .rendered.empty { color: var(--faint); font-style: italic; }
+    .blk { border-radius: 4px; margin: 0 -4px 6px; padding: 0 4px; }
+    .blk:last-child { margin-bottom: 0; }
+    .pad:not(.source) .blk:hover { background: rgba(255,255,255,.025); }
+    .blk.placeholder { color: var(--faint); font-style: italic; }
     .rendered p { margin: 0 0 6px; }
-    .rendered p:last-child, .rendered ul:last-child, .rendered ol:last-child { margin-bottom: 0; }
+    .rendered .blk > :last-child, .rendered p:last-child, .rendered ul:last-child, .rendered ol:last-child { margin-bottom: 0; }
     .rendered h3, .rendered h4, .rendered h5 { margin: 6px 0 4px; font-size: 13px; color: var(--label); }
     .rendered h3 { font-size: 14px; color: var(--text); }
     .rendered ul, .rendered ol { margin: 0 0 6px; padding-left: 18px; }
@@ -106,6 +112,7 @@
     .missing-img { color: var(--bad); font-size: 11px; }
     .hint { display: none; justify-content: space-between; gap: 8px; padding: 3px 10px 5px; background: var(--well); color: var(--faint); font-size: 10.5px; }
     .editing .hint { display: flex; }
+    .hint > span:last-child { flex: none; }
     .hint button { background: none; border: 0; color: var(--dim); cursor: pointer; padding: 0; font-size: 10.5px; }
     .hint button:hover { color: var(--text); }
 

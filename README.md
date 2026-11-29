@@ -6,8 +6,13 @@ Notes for every track and bus in LUNA, in the side panel next to the Timeline or
   each get their own note. A **Mix notes** pad at the top holds notes for the whole mix.
 - **Follows LUNA's selection**, or shows **every channel with a note**, or **every channel**.
   The search field looks through every name and note.
+- **Formatted while you write.** A note is shown block by block (a paragraph, list, callout
+  or table), as in Obsidian's live preview. Click a block and only that block turns back
+  into Markdown; ↑ and ↓ move between blocks, Esc finishes. **Edit as Markdown** opens the
+  whole note at once.
 - **Markdown.** `**bold**`, `*italic*`, `# headings`, lists, `> quotes`, `` `code` ``, and
-  `- [ ]` checklists you can tick in the panel. A pad's header counts open and done items.
+  `- [ ]` checklists you can tick in the panel, Obsidian callouts (`> [!tip] Title`, folding
+  with `-` or `+`), pipe tables, `==highlights==` and `[[wiki links]]`. A pad's header counts open and done items.
 - **Images.** Paste a screenshot or drop an image onto a pad. It is shrunk to fit
   1600 px and about 600 KB, and saved in the session.
 - **Saved in the session.** Notes travel with the session to another computer. They never

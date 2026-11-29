@@ -10,6 +10,7 @@ let luna;
 let session;
 let releases = [];
 let channelReleases = [];
+const channelWatches = new Map(); // channel id -> release of its wire subscription
 const pads = new Map(); // note id -> pad
 const pending = new Map(); // note id -> { timer, session, text }: typed, not yet saved
 const folding = new Map(); // note id -> collapsed: clicked, not yet saved
@@ -625,7 +626,20 @@ function renderDiag() {
 function watchChannels() {
   releaseAll(channelReleases);
   const store = Margin.notes(session);
-  for (const ch of Margin.channels(session, { includeHidden: true })) {
+  const channels = Margin.channels(session, { includeHidden: true });
+  // Subscribe to each channel node on its own, never recursively: below a channel sit its
+  // meters, which push ~30 times a second whenever a plugin outputs even a noise floor.
+  const live = new Set(channels.map((ch) => ch.id));
+  for (const [id, release] of channelWatches) {
+    if (!live.has(id)) {
+      release();
+      channelWatches.delete(id);
+    }
+  }
+  for (const ch of channels) {
+    if (!channelWatches.has(ch.id)) channelWatches.set(ch.id, ch.watch().release);
+  }
+  for (const ch of channels) {
     channelReleases.push(ch.name.onChange(render));
     channelReleases.push(ch.color.onChange(render));
     channelReleases.push(ch.folderUid.onChange(render));
@@ -672,6 +686,8 @@ async function bindSession() {
   await saveAllNow();
   releaseAll(releases);
   releaseAll(channelReleases);
+  for (const release of channelWatches.values()) release();
+  channelWatches.clear();
   folding.clear();
   for (const pad of pads.values()) pad.el.remove();
   pads.clear();
@@ -683,7 +699,21 @@ async function bindSession() {
     return;
   }
   const bound = session;
-  await session.ready();
+  // Watch only what Margin reads. session.ready() subscribes to the whole session tree,
+  // meters included: on a 225-channel template it froze the page for ~10 s while loading and
+  // then sent ~600 KB/s of meter levels, so replies queued past the SDK's 10 s timeout and
+  // the page reconnected forever. These watches load in well under a second and push
+  // ~6 KB/s, mostly the session's own transport position.
+  const watches = [
+    session.watch(),
+    session.tracks.watch(),
+    session.buses.watch(),
+    session.context.watch(),
+    session.storage.watch({ recursive: true }), // other Margin copies' edits; no meters here
+  ];
+  releases.push(...watches.map((w) => w.release));
+  await Promise.all(watches.map((w) => w.ready));
+  if (session !== bound) return; // the user switched sessions while this one was loading
   try {
     await Margin.load(session);
   } catch (e) {

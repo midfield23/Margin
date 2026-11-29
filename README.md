@@ -65,15 +65,12 @@ Session storage, never undoable:
 
 A note shows an image with `![alt](margin:<image id>)`.
 
-### Still to check in LUNA
+### Checked in LUNA
 
-Open **⋯ > Diagnostics**:
-
-1. Click an aux bus, a folder and the master bus, on the Timeline and on the Mixer. The
-   `selectionTracks` and `lastSelectedTrack` lines show whether LUNA reports bus selection.
-   If it does not, use **With notes** or **All** for buses.
-2. Press **Test storage sizes**. It writes 0.1, 0.5, 1 and 4 MB to a scratch field, reads
-   each back and removes it. That shows how large an image LUNA's session storage takes.
+- Buses, folders and the master bus: Margin follows LUNA's selection to each of them, on the
+  Timeline and on the Mixer.
+- Session storage took test values of 0.1, 0.5, 1 and 4 MB (**⋯ > Diagnostics > Test storage
+  sizes**). Pasted images are kept to about 600 KB, well inside that.
 
 ## Licence
 

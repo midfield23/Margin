@@ -128,7 +128,7 @@
     #diag .ok { color: var(--green); } #diag .bad { color: var(--bad); }
     #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; z-index: 20; cursor: zoom-out; padding: 12px; }
     #lightbox img { max-width: 100%; max-height: 100%; border-radius: 4px; }
-    #toast { position: fixed; left: 10px; right: 10px; bottom: 10px; background: #3a1f1d; border: 1px solid #6b2f2a; color: #ffd2cc; border-radius: 6px; padding: 7px 10px; font-size: 12px; z-index: 30; }
+    #toast { position: fixed; left: 10px; right: 10px; bottom: 10px; max-height: 40%; overflow: auto; cursor: pointer; user-select: text; font: 11px/1.45 Menlo, monospace; background: #3a1f1d; border: 1px solid #6b2f2a; color: #ffd2cc; border-radius: 6px; padding: 7px 10px; font-size: 12px; z-index: 30; }
     #toast.info { background: #1d2a1d; border-color: #2f5a2f; color: #cdeccd; }
     [hidden] { display: none !important; }
   </style>

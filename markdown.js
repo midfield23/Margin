@@ -263,7 +263,7 @@ const MarginMarkdown = (() => {
   }
 
   /** A task line, also inside quotes: [prefix, box]. */
-  const TASK_ANY = /^((?:\s*> ?)*\s*[-*+] \[)( |x|X)(\] )/;
+  const TASK_ANY = /^((?:\s*>)*\s*[-*+] \[)( |x|X)(\] )/; // one way to read each > and space, so no runaway backtracking
 
   /** Flip the checkbox on source line `index`; the text is unchanged if it is not a task. */
   function toggleTask(text, index) {

@@ -48,7 +48,8 @@ function toast(message, kind = 'error') {
   el.className = kind === 'info' ? 'info' : '';
   el.hidden = !message;
   clearTimeout(toastTimer);
-  if (message) toastTimer = setTimeout(() => (el.hidden = true), kind === 'info' ? 2500 : 6000);
+  if (message && kind === 'info') toastTimer = setTimeout(() => (el.hidden = true), 2500);
+  el.onclick = () => (el.hidden = true);
 }
 
 function ago(ms) {
@@ -62,6 +63,15 @@ function ago(ms) {
 }
 
 const BADGE = { track: '', bus: 'BUS', folder: 'FOLDER', master: 'MASTER', mix: 'MIX' };
+
+/** Show any error on screen: inside LUNA there is no console to read. */
+function reportError(where, e) {
+  const msg = e?.stack ?? e?.message ?? String(e);
+  console.error(where, e);
+  toast(`Margin error (${where}): ${String(msg).split('\n').slice(0, 3).join(' ⟶ ')}`);
+}
+window.addEventListener('error', (e) => reportError('page', e.error ?? e.message));
+window.addEventListener('unhandledrejection', (e) => reportError('async', e.reason));
 
 // ---- saving -----------------------------------------------------------------------------
 
@@ -79,7 +89,15 @@ function saveNow(id) {
   if (!entry) return saving;
   clearTimeout(entry.timer);
   pending.delete(id);
-  return enqueue(() => Margin.setText(entry.session, id, entry.text));
+  return enqueue(async () => {
+    try {
+      await Margin.setText(entry.session, id, entry.text);
+    } catch (e) {
+      // Keep the text so it is saved again after reconnecting, unless a newer edit replaced it.
+      if (!pending.has(id)) pending.set(id, { ...entry, timer: null });
+      throw new Error(`${e.message ?? e}. The note is kept and will be saved after reconnecting.`);
+    }
+  });
 }
 
 function saveSoon(id, text) {
@@ -353,7 +371,7 @@ function onEditorKey(pad, ed, e) {
   if (e.key === 'Enter' && !e.shiftKey && ta.selectionStart === ta.selectionEnd) {
     const start = ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1;
     const line = ta.value.slice(start, ta.selectionStart);
-    const m = /^((?:\s*> ?)*\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)[.)] )(.*)$/.exec(line);
+    const m = /^((?:\s*>)*\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)[.)] )(.*)$/.exec(line);
     if (!m) return;
     e.preventDefault();
     if (m[4].trim() === '') {
@@ -521,6 +539,14 @@ function padFor(id) {
 }
 
 function render() {
+  try {
+    renderNow();
+  } catch (e) {
+    reportError('render', e);
+  }
+}
+
+function renderNow() {
   const root = $('tracks');
   const query = $('search').value;
   const rows = session ? Margin.rows(session, { mode: view.mode, query }) : [];
@@ -785,8 +811,20 @@ async function connect() {
   await luna.sessions.ready();
   luna.sessions.focused.onChange(bindSession);
   luna.sessions.items.onChange(bindSession);
+  // The status line must follow the connection both ways: after a drop the SDK reconnects,
+  // re-subscribes and reloads by itself, and the page re-binds so nothing is left stale.
+  let dropped = false;
   luna.status.onChange(() => {
-    if (luna.status.value === 'disconnected') $('status').textContent = 'Reconnecting…';
+    const state = luna.status.value;
+    if (state === 'disconnected' || state === 'connecting') {
+      dropped = true;
+      $('status').textContent = 'Reconnecting to LUNA…';
+    } else if (state === 'closed') {
+      $('status').textContent = 'Disconnected from LUNA. Use ⋯ › Reload Margin';
+    } else if (state === 'connected' && dropped) {
+      dropped = false;
+      bindSession().catch((e) => reportError('reconnect', e));
+    }
   });
   // LUNA removes the page when the session closes: save whatever is still being typed.
   window.addEventListener('pagehide', saveAllNow);

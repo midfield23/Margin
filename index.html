@@ -84,6 +84,24 @@
     .rendered hr { border: 0; border-top: 1px solid var(--line2); margin: 8px 0; }
     .rendered .link { color: var(--blue); }
     .rendered del { color: var(--faint); }
+    .rendered mark { background: #5a4a1a; color: #ffe7a8; border-radius: 2px; padding: 0 2px; }
+    .rendered li.sub { margin-left: 14px; }
+    .rendered blockquote > :last-child { margin-bottom: 0; }
+    .callout { --c: 78, 163, 255; margin: 0 0 8px; border-radius: 5px; background: rgba(var(--c), .08); border-left: 3px solid rgb(var(--c)); padding: 5px 9px 6px; }
+    .callout-title { font-weight: 600; color: rgb(var(--c)); list-style: none; }
+    details.callout > summary { cursor: pointer; }
+    details.callout > summary::before { content: '▸ '; }
+    details.callout[open] > summary::before { content: '▾ '; }
+    .callout-body { margin-top: 3px; }
+    .callout-body > :last-child { margin-bottom: 0; }
+    .callout-abstract { --c: 83, 200, 200; } .callout-tip { --c: 64, 196, 190; } .callout-success { --c: 108, 195, 108; }
+    .callout-question { --c: 230, 190, 70; } .callout-warning { --c: 240, 162, 59; } .callout-danger { --c: 255, 122, 112; }
+    .callout-example { --c: 170, 130, 255; } .callout-quote { --c: 154, 155, 160; }
+    .rendered .table { overflow-x: auto; margin: 0 0 8px; }
+    .rendered table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+    .rendered th, .rendered td { border: 1px solid var(--line2); padding: 3px 6px; text-align: left; vertical-align: top; }
+    .rendered th { background: var(--bar); color: var(--label); font-weight: 600; }
+    .rendered tbody tr:nth-child(even) td { background: rgba(255,255,255,.025); }
     .note-img { display: block; max-width: 100%; border-radius: 4px; margin: 4px 0; cursor: zoom-in; border: 1px solid var(--line); }
     .missing-img { color: var(--bad); font-size: 11px; }
     .hint { display: none; justify-content: space-between; gap: 8px; padding: 3px 10px 5px; background: var(--well); color: var(--faint); font-size: 10.5px; }

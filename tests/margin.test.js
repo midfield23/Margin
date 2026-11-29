@@ -198,3 +198,10 @@ describe('diagnostics', () => {
     expect(engine.has(`/sessions/abc/storage/${Margin.PROBE}/probe`)).toBe(false);
   });
 });
+
+describe('preview of Obsidian notes', () => {
+  it('drops quote and callout markers', () => {
+    expect(Margin.preview('>[!Success] Goals\n>- more')).toBe('Goals');
+    expect(Margin.preview('> - quoted item')).toBe('quoted item');
+  });
+});

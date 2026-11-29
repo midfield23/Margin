@@ -20,7 +20,7 @@ describe('markdown', () => {
     expect(md.render('# Vocal')).toBe('<h3>Vocal</h3>');
     expect(md.render('- one\n- two')).toBe('<ul><li>one</li><li>two</li></ul>');
     expect(md.render('1. one\n2. two')).toBe('<ol><li>one</li><li>two</li></ol>');
-    expect(md.render('> client said')).toBe('<blockquote>client said</blockquote>');
+    expect(md.render('> client said')).toBe('<blockquote><p>client said</p></blockquote>');
     expect(md.render('a\n---\nb')).toBe('<p>a</p><hr><p>b</p>');
   });
 
@@ -47,5 +47,45 @@ describe('markdown', () => {
 
   it('shows links as text, never as a link out of LUNA', () => {
     expect(md.render('[UA](https://uaudio.com)')).toBe('<p><span class="link" title="https://uaudio.com">UA</span></p>');
+  });
+});
+
+describe('Obsidian flavour', () => {
+  const note = [
+    '0 to +0.5 VU', // 0
+    '', // 1
+    '>[!Success] Goals', // 2
+    '>- Cohesive kit', // 3
+    '>- [ ] check the snare', // 4
+    '', // 5
+    '> [!Example]- Usage', // 6
+    '>- Let the bus comp glue', // 7
+    '', // 8
+    '| Situation | Bus |', // 9
+    '|---|------|', // 10
+    '| Need bigger hits | PUNCH |', // 11
+    '| Gritty | DIRT 1 |', // 12
+  ].join('\n');
+  const html = md.render(note);
+
+  it('renders callouts with lists inside, folding with - or +', () => {
+    expect(html).toContain('<div class="callout callout-success"><div class="callout-title">Goals</div><div class="callout-body"><ul><li>Cohesive kit</li>');
+    expect(html).toContain('<details class="callout callout-example"><summary class="callout-title">Usage</summary>');
+  });
+
+  it('keeps checklist lines right inside callouts', () => {
+    expect(html).toContain('data-line="4"');
+    expect(md.toggleTask(note, 4).split('\n')[4]).toBe('>- [x] check the snare');
+    expect(md.taskCounts(note)).toEqual({ open: 1, done: 0 });
+  });
+
+  it('renders pipe tables', () => {
+    expect(html).toContain('<thead><tr><th>Situation</th><th>Bus</th></tr></thead>');
+    expect(html).toContain('<tr><td>Need bigger hits</td><td>PUNCH</td></tr><tr><td>Gritty</td><td>DIRT 1</td></tr>');
+  });
+
+  it('renders a plain quote holding a list, highlights and wiki links', () => {
+    expect(md.render('> - one\n> - two')).toBe('<blockquote><ul><li>one</li><li>two</li></ul></blockquote>');
+    expect(md.render('==hot== [[Drum Bus|bus]]')).toBe('<p><mark>hot</mark> <span class="link" title="Drum Bus">bus</span></p>');
   });
 });

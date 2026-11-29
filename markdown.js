@@ -1,10 +1,13 @@
 // Margin: a small, safe markdown renderer. No DOM, no network: it returns an HTML string
 // built only from escaped text, so a note can never inject markup into the page.
 //
-// Supported: # ## ### headings, **bold**, *italic*, `code`, ~~strike~~, - and 1. lists,
-// - [ ] / - [x] checklists (each box carries data-line, the source line it toggles),
-// > quotes, --- rules, fenced ``` code, [links](url) shown as text, and images written
-// ![alt](margin:<id>), which are resolved by the caller through `imageUrl(id)`.
+// Supported, with Obsidian's flavour where it differs:
+//   # ## ### headings, **bold**, *italic*, `code`, ~~strike~~, ==highlight==,
+//   - and 1. lists, - [ ] / - [x] checklists (each box carries data-line, the source line it
+//   toggles, also inside quotes and callouts), > quotes holding any of these,
+//   > [!type] Title callouts (with + or - to fold), | pipe | tables |, --- rules,
+//   fenced ``` code, [links](url) and [[wiki links]] shown as text, and images written
+//   ![alt](margin:<id>), which are resolved by the caller through `imageUrl(id)`.
 
 const MarginMarkdown = (() => {
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -26,6 +29,9 @@ const MarginMarkdown = (() => {
     s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/(^|[^*])\*(?!\s)(.+?)\*(?!\*)/g, '$1<em>$2</em>');
     s = s.replace(/~~(.+?)~~/g, '<del>$1</del>');
+    s = s.replace(/==(.+?)==/g, '<mark>$1</mark>');
+    s = s.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '<span class="link" title="$1">$2</span>');
+    s = s.replace(/\[\[([^\]]+)\]\]/g, '<span class="link">$1</span>');
     s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<span class="link" title="$2">$1</span>');
     s = s.replace(/\u0001(\d+)\u0001/g, (_, i) => {
       const { alt, id } = images[Number(i)];
@@ -38,13 +44,34 @@ const MarginMarkdown = (() => {
     return s;
   }
 
+  const QUOTE = /^\s*> ?/;
   const TASK = /^(\s*)[-*+] \[( |x|X)\] (.*)$/;
   const BULLET = /^(\s*)[-*+] (.*)$/;
   const NUMBER = /^(\s*)\d+[.)] (.*)$/;
+  const CALLOUT = /^\[!([A-Za-z-]+)\]([+-])?\s*(.*)$/;
+  const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 
-  /** Render a whole note. `imageUrl(id)` returns a src for an image id, or null. */
-  function render(text, { imageUrl } = {}) {
-    const lines = String(text ?? '').split('\n');
+  const CALLOUT_KINDS = {
+    note: 'note', info: 'note', todo: 'note',
+    abstract: 'abstract', summary: 'abstract', tldr: 'abstract',
+    tip: 'tip', hint: 'tip', important: 'tip',
+    success: 'success', check: 'success', done: 'success',
+    question: 'question', help: 'question', faq: 'question',
+    warning: 'warning', caution: 'warning', attention: 'warning',
+    failure: 'danger', fail: 'danger', missing: 'danger', danger: 'danger', error: 'danger', bug: 'danger',
+    example: 'example',
+    quote: 'quote', cite: 'quote',
+  };
+
+  const cells = (line) => {
+    let s = line.trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+  };
+
+  /** Render `lines`, the first of which is source line `base` of the note. */
+  function block(lines, base, imageUrl) {
     const out = [];
     let list = null; // 'ul' | 'ol'
     let para = [];
@@ -63,69 +90,102 @@ const MarginMarkdown = (() => {
         list = kind;
       }
     };
+    const breakBlock = () => {
+      flushPara();
+      closeList();
+    };
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
+      let m;
       if (/^\s*```/.test(line)) {
-        flushPara();
-        closeList();
+        breakBlock();
         const body = [];
         i++;
         while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
         out.push(`<pre><code>${esc(body.join('\n'))}</code></pre>`);
-        continue;
-      }
-      if (line.trim() === '') {
-        flushPara();
-        closeList();
-        continue;
-      }
-      let m;
-      if ((m = /^(#{1,3}) (.*)$/.exec(line))) {
-        flushPara();
-        closeList();
-        const level = m[1].length + 2; // # -> h3: notes live in a narrow panel
+      } else if (line.trim() === '') {
+        breakBlock();
+      } else if (QUOTE.test(line)) {
+        // A quote or callout: every following > line, rendered as a note of its own.
+        breakBlock();
+        const start = i;
+        const inner = [];
+        while (i < lines.length && QUOTE.test(lines[i])) inner.push(lines[i++].replace(QUOTE, ''));
+        i--;
+        const c = CALLOUT.exec(inner[0].trim());
+        if (c) {
+          const type = c[1].toLowerCase();
+          const kind = CALLOUT_KINDS[type] ?? 'note';
+          const title = c[3].trim() ? inline(c[3].trim(), imageUrl) : esc(type.charAt(0).toUpperCase() + type.slice(1));
+          const body = block(inner.slice(1), base + start + 1, imageUrl);
+          const tag = c[2] ? 'details' : 'div';
+          out.push(
+            `<${tag} class="callout callout-${kind}"${c[2] === '+' ? ' open' : ''}>` +
+              `<${c[2] ? 'summary' : 'div'} class="callout-title">${title}</${c[2] ? 'summary' : 'div'}>` +
+              (body ? `<div class="callout-body">${body}</div>` : '') +
+              `</${tag}>`,
+          );
+        } else {
+          out.push(`<blockquote>${block(inner, base + start, imageUrl)}</blockquote>`);
+        }
+      } else if (line.includes('|') && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]) && lines[i + 1].includes('-')) {
+        breakBlock();
+        const head = cells(line);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') rows.push(cells(lines[i++]));
+        i--;
+        const td = (tag, c) => `<${tag}>${inline(c, imageUrl)}</${tag}>`;
+        out.push(
+          `<div class="table"><table><thead><tr>${head.map((c) => td('th', c)).join('')}</tr></thead>` +
+            `<tbody>${rows.map((r) => `<tr>${head.map((_, k) => td('td', r[k] ?? '')).join('')}</tr>`).join('')}</tbody></table></div>`,
+        );
+      } else if ((m = /^(#{1,6}) (.*)$/.exec(line))) {
+        breakBlock();
+        const level = Math.min(m[1].length + 2, 6); // # -> h3: notes live in a narrow panel
         out.push(`<h${level}>${inline(m[2], imageUrl)}</h${level}>`);
-      } else if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
-        flushPara();
-        closeList();
+      } else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+        breakBlock();
         out.push('<hr>');
       } else if ((m = TASK.exec(line))) {
         flushPara();
         openList('ul');
         const done = m[2] !== ' ';
         out.push(
-          `<li class="task${done ? ' done' : ''}"><input type="checkbox" data-line="${i}"${done ? ' checked' : ''}><span>${inline(m[3], imageUrl)}</span></li>`,
+          `<li class="task${done ? ' done' : ''}"><input type="checkbox" data-line="${base + i}"${done ? ' checked' : ''}><span>${inline(m[3], imageUrl)}</span></li>`,
         );
       } else if ((m = BULLET.exec(line))) {
         flushPara();
         openList('ul');
-        out.push(`<li>${inline(m[2], imageUrl)}</li>`);
+        out.push(`<li${m[1].length >= 2 ? ' class="sub"' : ''}>${inline(m[2], imageUrl)}</li>`);
       } else if ((m = NUMBER.exec(line))) {
         flushPara();
         openList('ol');
         out.push(`<li>${inline(m[2], imageUrl)}</li>`);
-      } else if ((m = /^> ?(.*)$/.exec(line))) {
-        flushPara();
-        closeList();
-        out.push(`<blockquote>${inline(m[1], imageUrl)}</blockquote>`);
       } else {
         closeList();
         para.push(inline(line, imageUrl));
       }
     }
-    flushPara();
-    closeList();
+    breakBlock();
     return out.join('');
   }
+
+  /** Render a whole note. `imageUrl(id)` returns a src for an image id, or null. */
+  function render(text, { imageUrl } = {}) {
+    return block(String(text ?? '').split('\n'), 0, imageUrl);
+  }
+
+  /** A task line, also inside quotes: [prefix, box]. */
+  const TASK_ANY = /^((?:\s*> ?)*\s*[-*+] \[)( |x|X)(\] )/;
 
   /** Flip the checkbox on source line `index`; the text is unchanged if it is not a task. */
   function toggleTask(text, index) {
     const lines = String(text ?? '').split('\n');
-    const m = TASK.exec(lines[index] ?? '');
+    const m = TASK_ANY.exec(lines[index] ?? '');
     if (!m) return text;
-    const box = m[2] === ' ' ? 'x' : ' ';
-    lines[index] = lines[index].replace(/\[( |x|X)\]/, `[${box}]`);
+    lines[index] = lines[index].replace(TASK_ANY, `$1${m[2] === ' ' ? 'x' : ' '}$3`);
     return lines.join('\n');
   }
 
@@ -134,7 +194,7 @@ const MarginMarkdown = (() => {
     let open = 0;
     let done = 0;
     for (const line of String(text ?? '').split('\n')) {
-      const m = TASK.exec(line);
+      const m = TASK_ANY.exec(line);
       if (m) m[2] === ' ' ? open++ : done++;
     }
     return { open, done };

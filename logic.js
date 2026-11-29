@@ -132,6 +132,8 @@ const Margin = {
     const line = String(text ?? '').split('\n').find((l) => l.trim() !== '' && !/^\s*```/.test(l));
     if (!line) return '';
     return line
+      .replace(/^(\s*> ?)+/, '')
+      .replace(/^\[![^\]]+\][+-]?\s*/, '')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '🖼')
       .replace(/^\s*(#{1,6}|>|[-*+](?: \[[ xX]\])?|\d+[.)])\s+/, '')
       .replace(/(\*\*|__|~~|`)/g, '')

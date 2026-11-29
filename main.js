@@ -385,7 +385,7 @@ function createPad(id) {
     </div>
     <div class="body">
       <div class="rendered"></div>
-      <div class="hint"><span>Esc to finish · ↑↓ between blocks · paste images</span>
+      <div class="hint"><span>Esc to finish · ↑↓ blocks</span>
         <span><button type="button" class="add-image">Image…</button> · <button type="button" class="source-toggle">Edit as Markdown</button></span></div>
     </div>`;
   const pad = {

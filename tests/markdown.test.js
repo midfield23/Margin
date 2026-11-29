@@ -112,3 +112,25 @@ describe('blocks', () => {
     expect(md.renderRange(note, 8, 10)).toContain('<td>1</td>');
   });
 });
+
+describe('lazy continuation', () => {
+  const note = '#### Techniques\n> [!Quote]  Lo-Fi Reduction\nBitcrush an overly boomy element\nto ~33kHz/13-bit\n\nAfter';
+
+  it('keeps a plain line after a callout title inside the callout', () => {
+    const html = md.render(note);
+    expect(html).toContain('<div class="callout callout-quote"><div class="callout-title">Lo-Fi Reduction</div><div class="callout-body"><p>Bitcrush an overly boomy element<br>to ~33kHz/13-bit</p></div></div>');
+    expect(html).toContain('<p>After</p>');
+    expect(md.blocks(note).map((b) => [b.start, b.end, b.kind])).toEqual([[0, 0, 'heading'], [1, 3, 'quote'], [5, 5, 'paragraph']]);
+  });
+
+  it('does not pull a list or a heading into a quote', () => {
+    expect(md.blocks('> quoted\n- item').map((b) => b.kind)).toEqual(['quote', 'list']);
+    expect(md.blocks('> quoted\n## Head').map((b) => b.kind)).toEqual(['quote', 'heading']);
+  });
+});
+
+describe('line endings', () => {
+  it('reads notes with Windows line endings', () => {
+    expect(md.render('# Head\r\n> [!tip] T\r\nbody')).toBe('<h3>Head</h3><div class="callout callout-tip"><div class="callout-title">T</div><div class="callout-body"><p>body</p></div></div>');
+  });
+});

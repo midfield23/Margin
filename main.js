@@ -727,6 +727,13 @@ function wireToolbar() {
     const act = e.target.dataset.act;
     if (!act) return;
     menu.hidden = true;
+    if (act === 'reload') {
+      // LUNA keeps a closed panel's page running; this loads Margin's files afresh.
+      for (const pad of pads.values()) finishEditing(pad);
+      await saveAllNow();
+      location.reload();
+      return;
+    }
     if (!session && act !== 'diag') return;
     if (act === 'collapse' || act === 'expand') {
       for (const id of pads.keys()) setCollapsed(id, act === 'collapse');

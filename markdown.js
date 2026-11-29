@@ -51,6 +51,33 @@ const MarginMarkdown = (() => {
   const CALLOUT = /^\[!([A-Za-z-]+)\]([+-])?\s*(.*)$/;
   const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 
+  /**
+   * Where a quote starting at line `i` ends (exclusive). As in CommonMark and Obsidian, a
+   * plain text line right after a quoted text line carries on the quote without its `>`
+   * ("lazy continuation"); a blank line, a list, a heading, a rule, code or a table ends it.
+   */
+  function quoteEnd(lines, i) {
+    let j = i;
+    while (j < lines.length) {
+      if (QUOTE.test(lines[j])) {
+        j++;
+        continue;
+      }
+      const prev = lines[j - 1].replace(QUOTE, '');
+      const line = lines[j];
+      const plain =
+        line.trim() !== '' &&
+        !/^\s*```/.test(line) &&
+        !/^#{1,6} /.test(line) &&
+        !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line) &&
+        !/^\s*([-*+] |\d+[.)] )/.test(line) &&
+        !(line.includes('|') && j + 1 < lines.length && TABLE_RULE.test(lines[j + 1]));
+      if (plain && prev.trim() !== '' && !/^\s*```/.test(prev)) j++;
+      else break;
+    }
+    return j;
+  }
+
   const CALLOUT_KINDS = {
     note: 'note', info: 'note', todo: 'note',
     abstract: 'abstract', summary: 'abstract', tldr: 'abstract',
@@ -111,7 +138,8 @@ const MarginMarkdown = (() => {
         breakBlock();
         const start = i;
         const inner = [];
-        while (i < lines.length && QUOTE.test(lines[i])) inner.push(lines[i++].replace(QUOTE, ''));
+        const stop = quoteEnd(lines, i);
+        while (i < stop) inner.push(lines[i++].replace(QUOTE, ''));
         i--;
         const c = CALLOUT.exec(inner[0].trim());
         if (c) {
@@ -173,13 +201,16 @@ const MarginMarkdown = (() => {
   }
 
   /** Render a whole note. `imageUrl(id)` returns a src for an image id, or null. */
+  /** Notes pasted from Windows or older Macs can carry \r; lines are counted the same. */
+  const linesOf = (text) => String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+
   function render(text, { imageUrl } = {}) {
-    return block(String(text ?? '').split('\n'), 0, imageUrl);
+    return block(linesOf(text), 0, imageUrl);
   }
 
   /** Render source lines `start`..`end` (inclusive) of a note; checkboxes keep their line. */
   function renderRange(text, start, end, { imageUrl } = {}) {
-    return block(String(text ?? '').split('\n').slice(start, end + 1), start, imageUrl);
+    return block(linesOf(text).slice(start, end + 1), start, imageUrl);
   }
 
   const FENCE = /^\s*```/;
@@ -202,7 +233,7 @@ const MarginMarkdown = (() => {
    * inclusive, blank lines between them left out. Each block can be shown and edited alone.
    */
   function blocks(text) {
-    const lines = String(text ?? '').split('\n');
+    const lines = linesOf(text);
     const out = [];
     let i = 0;
     while (i < lines.length) {
@@ -217,7 +248,7 @@ const MarginMarkdown = (() => {
         while (i < lines.length && !FENCE.test(lines[i])) i++;
         i = Math.min(i, lines.length - 1) + 1;
       } else if (kind === 'quote') {
-        while (i < lines.length && QUOTE.test(lines[i])) i++;
+        i = quoteEnd(lines, i);
       } else if (kind === 'table') {
         i += 2;
         while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') i++;

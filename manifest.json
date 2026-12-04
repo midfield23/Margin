@@ -16,5 +16,6 @@
     "floating": true,
     "show_with_session": true,
     "width": 380,
-    "height": 640
+    "height": 640,
+    "screenshot": "screenshot.png"
 }

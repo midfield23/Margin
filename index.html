@@ -2,101 +2,133 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Margin</title>
+  <link rel="stylesheet" href="luna-list-tokens.css">
   <style>
+    /* LUNA look from the ui-kit list-window tokens (luna-list-tokens.css, copied from the kit; do not edit it).
+       Margin is not a column list, so only the header (the pattern's top tools) and the menu follow the pattern;
+       pads reuse its surfaces, strokes, chip and 11 px Helvetica Bold. Note text has no pattern: it is set in
+       the same face at regular weight so it reads as prose. */
     :root { color-scheme: dark;
-      --bg: #1c1d1f; --bar: #26272a; --well: #121315; --raised: #232427; --line: #2e2f33; --line2: #38393e;
-      --text: #e6e6e8; --dim: #9a9ba0; --faint: #74757a; --label: #b9babe;
-      --accent: #f0a23b; --accent-ink: #1b1b1d; --blue: #4ea3ff; --green: #6cc36c; --bad: #ff7a70;
+      --L: var(--luna-list-color-border); --stroke: var(--luna-list-size-stroke); --r: var(--luna-list-size-radius);
+      --field: var(--luna-list-tools-field); --well: var(--luna-list-color-search-field);
+      --text: var(--luna-list-color-text-row); --dim: var(--luna-list-color-text-detail); --faint: #8A949B;
+      --label: var(--luna-list-color-text-header); --focus: var(--luna-list-footer-action-border);
+      --mark: var(--luna-list-footer-action-border); --green: #6cc36c; --bad: #ff7a70;
       --mono: Menlo, ui-monospace, monospace; }
     * { box-sizing: border-box; }
     html, body { height: 100%; }
-    body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.55 -apple-system, "Helvetica Neue", Helvetica, sans-serif;
+    body { margin: 0; background: var(--luna-list-color-list-body); color: var(--text);
+      font: var(--luna-list-font-weight) var(--luna-list-font-size)/1.4 var(--luna-list-font-family);
       display: flex; flex-direction: column; overflow: hidden; }
-    button { font: inherit; color: inherit; }
+    :where(button) { -webkit-appearance: none; appearance: none; margin: 0; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+    :focus { outline: none; }
+    :focus-visible { outline: var(--stroke) solid var(--focus); outline-offset: 1px; }
+    .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-    /* ---- header ---- */
-    header { background: var(--bar); border-bottom: 1px solid var(--line); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 9px; }
-    .top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    #status { flex: 1; min-width: 0; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .icon { background: none; border: 1px solid transparent; border-radius: 5px; color: var(--dim); cursor: pointer; padding: 3px 8px; line-height: 1.2; }
-    .icon:hover { color: var(--text); border-color: var(--line2); }
-    .icon.on { color: var(--accent); }
-    .modes { display: flex; background: var(--well); border: 1px solid var(--line); border-radius: 7px; padding: 3px; }
-    .modes button { flex: 1; background: none; border: 0; border-radius: 5px; padding: 5px 0; color: var(--dim); cursor: pointer; font-size: 12px; }
-    .modes button.on { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line2); }
-    #search { width: 100%; background: var(--well); border: 1px solid var(--line); border-radius: 7px; color: var(--text); padding: 7px 10px; font: inherit; font-size: 12px; outline: none; }
-    #search:focus { border-color: var(--accent); }
+    /* ---- header: the pattern's top tools ---- */
+    header { flex: none; padding: var(--luna-list-tools-inset) var(--luna-list-tools-inset) var(--luna-list-tools-header-gap);
+      display: flex; flex-direction: column; gap: var(--luna-list-tools-gap); border-bottom: var(--stroke) solid var(--L); }
+    .top { display: flex; align-items: center; gap: var(--luna-list-tools-gap); min-width: 0; height: var(--luna-list-tools-height); }
+    #status { flex: 1; min-width: 0; color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tbtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--luna-list-tools-height); height: var(--luna-list-tools-height);
+      background: var(--field); border: var(--stroke) solid var(--L); border-radius: var(--luna-list-tools-radius); color: var(--luna-list-tools-text); }
+    .tbtn:hover, .tbtn[aria-expanded="true"] { color: var(--luna-list-tools-text-hover); }
+    .tbtn svg { display: block; width: 16px; height: 4px; }
+    .modes { display: flex; height: var(--luna-list-tools-height); padding: calc(var(--luna-list-tools-toggle-inset) - var(--stroke));
+      background: var(--field); border: var(--stroke) solid var(--L); border-radius: var(--luna-list-tools-radius); }
+    .modes button { flex: 1 1 0; min-width: 0; border-radius: var(--luna-list-tools-toggle-radius); font-size: var(--luna-list-tools-toggle-font-size);
+      font-weight: var(--luna-list-tools-font-weight); color: var(--luna-list-tools-text); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .modes button:hover { color: var(--luna-list-tools-text-hover); }
+    .modes button[aria-pressed="true"] { background: var(--luna-list-tools-toggle-selected); color: var(--luna-list-tools-text-hover); }
+    .modes button:focus-visible { outline-offset: -1px; }
+    .search { position: relative; height: var(--luna-list-tools-height); background: var(--field); border: var(--stroke) solid var(--L); border-radius: var(--luna-list-tools-radius); }
+    .search::before { content: ""; position: absolute; left: 7px; top: 5px; width: 16px; height: 16px; background: var(--luna-list-icon-search) center / contain no-repeat; pointer-events: none; }
+    .search:focus-within { border-color: var(--focus); }
+    #search { width: 100%; height: 100%; padding: 0 8px 0 32px; border: 0; border-radius: inherit; background: transparent; color: var(--text); font: inherit; outline: none; }
+    #search::-webkit-search-cancel-button { filter: grayscale(1); }
 
-    #menu { position: absolute; right: 8px; top: 34px; z-index: 10; background: var(--raised); border: 1px solid var(--line2); border-radius: 7px;
-      box-shadow: 0 8px 24px rgba(0,0,0,.5); padding: 4px; min-width: 190px; }
-    #menu button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 8px 12px; cursor: pointer; }
-    #menu button:hover { background: var(--line); }
-    #menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+    /* The page's own menu, as the pattern draws it: column-header surface, 26 px items, no dividers. */
+    #menu { position: absolute; right: var(--luna-list-tools-inset); top: calc(var(--luna-list-tools-inset) + var(--luna-list-tools-height) + 2px); z-index: 10;
+      background: var(--luna-list-color-column-header); border: var(--stroke) solid var(--L); border-radius: var(--r); padding: 4px; min-width: 200px;
+      box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+    #menu button { display: block; width: 100%; height: var(--luna-list-size-row-height); text-align: left; padding: 0 10px; border-radius: 2px; color: var(--text); white-space: nowrap; }
+    #menu button:hover, #menu button:focus-visible { background: var(--luna-list-color-selected-row); outline: none; }
 
-    #banner { background: #2a2416; color: #e9cf9b; border-bottom: 1px solid #4a3d20; padding: 9px 12px; font-size: 12px; display: flex; gap: 8px; align-items: center; }
-    #banner span { flex: 1; }
-    #banner button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-weight: 600; }
-    #banner button.plain { background: none; color: var(--dim); font-weight: 400; }
+    /* Import offer: a footer-style band with one blue action. */
+    #banner { flex: none; background: var(--luna-list-color-column-header); color: var(--label); border-bottom: var(--stroke) solid var(--L);
+      padding: 6px var(--luna-list-tools-inset); display: flex; flex-wrap: wrap; gap: 6px var(--luna-list-footer-action-gap-column); align-items: center; }
+    #banner span { flex: 1 1 160px; }
+    #banner button { height: var(--luna-list-footer-action-height); padding: 0 10px; border-radius: var(--luna-list-footer-action-radius);
+      background: var(--luna-list-footer-action); box-shadow: inset 0 0 0 var(--stroke) var(--luna-list-footer-action-border); color: var(--luna-list-footer-heading); }
+    #banner button.plain { background: var(--field); box-shadow: inset 0 0 0 var(--stroke) var(--L); color: var(--luna-list-tools-text); }
 
     /* ---- pads ---- */
-    main { flex: 1; overflow-y: auto; padding: 12px 12px 32px; display: flex; flex-direction: column; gap: 10px; }
-    .pad { flex: none; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
-    .pad.focused { border-color: #4a4b50; }
-    .pad.mix { border-color: #4a3d20; }
-    .head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; min-height: 40px; cursor: pointer; user-select: none; min-width: 0; }
-    .head:hover { background: rgba(255,255,255,.03); }
-    .chevron { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--dim); transition: transform .12s; flex: none; }
+    main { flex: 1; overflow-y: auto; padding: var(--luna-list-tools-inset) var(--luna-list-tools-inset) 32px; display: flex; flex-direction: column; gap: 6px; }
+    .pad { flex: none; background: var(--well); border: var(--stroke) solid var(--L); border-radius: var(--r); overflow: hidden; }
+    .head { display: flex; align-items: center; gap: 8px; height: var(--luna-list-size-header-height); padding: 0 6px 0 8px; cursor: pointer; user-select: none; min-width: 0;
+      background: var(--luna-list-color-column-header); color: var(--text); }
+    .pad.mix .head { background: var(--luna-list-color-window-chrome); }
+    .head:hover { background: #33363A; }
+    .pad.mix .head:hover { background: #52575A; }
+    .chevron { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--label); transition: transform .12s; flex: none; }
     .collapsed .chevron { transform: rotate(-90deg); }
-    .swatch { width: 4px; align-self: stretch; border-radius: 2px; background: var(--line2); flex: none; }
-    .mix .swatch { background: var(--accent); }
-    .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .badge { font-size: 9.5px; letter-spacing: .06em; color: var(--dim); border: 1px solid var(--line2); border-radius: 3px; padding: 1px 5px; flex: none; }
-    .kind-bus .badge, .kind-folder .badge { color: var(--blue); border-color: #23405f; }
-    .kind-master .badge { color: var(--accent); border-color: #6b4a1c; }
-    .meta { margin-left: auto; display: flex; gap: 9px; align-items: center; color: var(--faint); font-size: 11px; flex: none; }
-    .tasks.open { color: var(--accent); }
+    /* The pattern's color chip: 14 px fill, 1 px outside stroke, the item's own color. */
+    .swatch { flex: none; width: var(--luna-list-chip-fill); height: var(--luna-list-chip-fill); margin: var(--stroke); background: var(--luna-list-color-selected-row);
+      box-shadow: 0 0 0 var(--stroke) var(--L); border-radius: var(--luna-list-chip-radius); }
+    .pad.mix .swatch { display: none; }
+    .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .badge { font-size: 9px; letter-spacing: .06em; color: var(--label); background: var(--field); border: var(--stroke) solid var(--L); border-radius: 2px; padding: 0 4px; line-height: 14px; flex: none; }
+    .badge:empty { display: none; }
+    .meta { margin-left: auto; display: flex; gap: 8px; align-items: center; color: var(--dim); flex: none; }
+    .tasks.open { color: var(--text); }
     .tasks.done { color: var(--green); }
-    .pick { opacity: 0; }
-    .head:hover .pick { opacity: 1; }
-    .preview { display: none; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+    .pick { width: 20px; height: 20px; border-radius: 2px; color: var(--luna-list-tools-text); opacity: 0; }
+    .pick:hover { background: var(--field); color: var(--luna-list-tools-text-hover); }
+    .head:hover .pick, .pick:focus-visible { opacity: 1; }
+    .preview { display: none; color: var(--dim); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
     .collapsed .preview { display: block; }
     .collapsed .body { display: none; }
-    .body { border-top: 1px solid var(--line); position: relative; }
-    .pad.drop .body { outline: 2px dashed var(--accent); outline-offset: -4px; }
+    .body { border-top: var(--stroke) solid var(--L); position: relative; }
+    .pad.drop .body { outline: 2px dashed var(--focus); outline-offset: -4px; }
 
+    /* Note text: no pattern covers prose; same face, regular weight, one step up. */
+    .rendered, textarea.blk-edit { font: 400 12px/1.55 var(--luna-list-font-family); }
     textarea { display: block; width: 100%; resize: none; overflow: hidden; outline: none; color: var(--text); }
-    textarea.blk-edit { min-height: 32px; margin: 0 -8px 12px; width: calc(100% + 16px); padding: 7px 10px; border: 0; border-radius: 4px; background: var(--well);
-      box-shadow: inset 3px 0 0 var(--accent); font: 13px/1.55 -apple-system, "Helvetica Neue", Helvetica, sans-serif; }
-    textarea.whole { min-height: 120px; margin: -12px -16px -14px; width: calc(100% + 32px); padding: 12px 16px; border: 0; background: var(--well);
-      font: 12.5px/1.5 var(--mono); }
-    .rendered { padding: 12px 16px 14px; cursor: text; min-height: 44px; overflow-wrap: anywhere; }
-    .blk { border-radius: 5px; margin: 0 -8px 12px; padding: 4px 8px; }
+    textarea.blk-edit { min-height: 30px; margin: 0 -8px 12px; width: calc(100% + 16px); padding: 6px 10px; border: 0; border-radius: 2px; background: var(--field);
+      box-shadow: inset 0 0 0 var(--stroke) var(--L), inset 3px 0 0 var(--mark); }
+    textarea.whole { min-height: 120px; margin: -12px -14px -14px; width: calc(100% + 28px); padding: 12px 14px; border: 0; background: var(--field);
+      font: 12px/1.5 var(--mono); }
+    .rendered { padding: 12px 14px 14px; cursor: text; min-height: 42px; overflow-wrap: anywhere; }
+    .blk { border-radius: 2px; margin: 0 -8px 12px; padding: 4px 8px; }
     .blk:last-child { margin-bottom: 0; }
-    .pad:not(.source) .blk:hover { background: rgba(255,255,255,.025); }
+    .pad:not(.source) .blk:hover { background: rgba(255,255,255,.03); }
     .blk.placeholder { color: var(--faint); font-style: italic; }
     .rendered p { margin: 0 0 10px; }
     .rendered .blk > :last-child, .rendered p:last-child, .rendered ul:last-child, .rendered ol:last-child { margin-bottom: 0; }
-    .rendered h3, .rendered h4, .rendered h5, .rendered h6 { margin: 4px 0 6px; font-size: 13px; color: var(--label); }
-    .rendered h3 { font-size: 14px; color: var(--text); }
+    .rendered h3, .rendered h4, .rendered h5, .rendered h6 { margin: 4px 0 6px; font-size: 12px; font-weight: 700; color: var(--label); }
+    .rendered h3 { font-size: 13px; color: var(--luna-list-color-text-title); }
+    .rendered strong, .rendered b { font-weight: 700; }
     .rendered ul, .rendered ol { margin: 0 0 10px; padding-left: 20px; }
     .rendered li { margin: 0 0 5px; }
     .rendered li:last-child { margin-bottom: 0; }
     .rendered li.task { list-style: none; margin-left: -20px; display: flex; gap: 9px; align-items: baseline; }
-    .rendered li.task input { margin: 0; accent-color: var(--accent); cursor: pointer; width: 15px; height: 15px; flex: none; transform: translateY(2px); }
+    .rendered li.task input { margin: 0; accent-color: var(--luna-list-footer-action); cursor: pointer; width: 14px; height: 14px; flex: none; transform: translateY(2px); }
     .rendered li.task.done span { color: var(--faint); text-decoration: line-through; }
-    .rendered code { font: 11.5px var(--mono); background: var(--well); border-radius: 3px; padding: 0 3px; }
-    .rendered pre { background: var(--well); border-radius: 5px; padding: 9px 12px; overflow-x: auto; margin: 0 0 10px; }
+    .rendered code { font: 11px var(--mono); background: var(--field); border-radius: 2px; padding: 0 3px; }
+    .rendered pre { background: var(--field); border: var(--stroke) solid var(--L); border-radius: var(--r); padding: 8px 10px; overflow-x: auto; margin: 0 0 10px; }
     .rendered pre code { padding: 0; }
-    .rendered blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 2px solid var(--line2); color: var(--dim); }
-    .rendered hr { border: 0; border-top: 1px solid var(--line2); margin: 6px 0; }
-    .rendered .link { color: var(--blue); }
+    .rendered blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 2px solid var(--luna-list-color-selected-row); color: var(--dim); }
+    .rendered hr { border: 0; border-top: var(--stroke) solid var(--luna-list-color-selected-row); margin: 6px 0; }
+    .rendered .link { color: var(--luna-list-color-text-title); text-decoration: underline; text-decoration-color: var(--focus); }
     .rendered del { color: var(--faint); }
     .rendered mark { background: #5a4a1a; color: #ffe7a8; border-radius: 2px; padding: 0 2px; }
     .rendered li.sub { margin-left: 14px; }
     .rendered blockquote > :last-child { margin-bottom: 0; }
-    .callout { --c: 78, 163, 255; margin: 0 0 12px; border-radius: 6px; background: rgba(var(--c), .08); border-left: 3px solid rgb(var(--c)); padding: 10px 14px 12px; }
-    .callout-title { font-weight: 600; color: rgb(var(--c)); list-style: none; }
+    /* Callout colors carry the note's meaning (warning, tip...), so they stay. */
+    .callout { --c: 78, 163, 255; margin: 0 0 12px; border-radius: var(--r); background: rgba(var(--c), .08); border-left: 3px solid rgb(var(--c)); padding: 10px 14px 12px; }
+    .callout-title { font-weight: 700; color: rgb(var(--c)); list-style: none; }
     details.callout > summary { cursor: pointer; }
     details.callout > summary::before { content: '▸ '; }
     details.callout[open] > summary::before { content: '▾ '; }
@@ -106,64 +138,66 @@
     .callout-question { --c: 230, 190, 70; } .callout-warning { --c: 240, 162, 59; } .callout-danger { --c: 255, 122, 112; }
     .callout-example { --c: 170, 130, 255; } .callout-quote { --c: 154, 155, 160; }
     .rendered .table { overflow-x: auto; margin: 0 0 12px; }
-    .rendered table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
-    .rendered th, .rendered td { border: 1px solid var(--line2); padding: 7px 10px; text-align: left; vertical-align: top; }
+    .rendered table { border-collapse: collapse; font-size: 11px; min-width: 100%; }
+    .rendered th, .rendered td { border: var(--stroke) solid var(--L); padding: 5px 8px; text-align: left; vertical-align: top; }
     /* .rendered's overflow-wrap: anywhere lets a table squeeze a column below its longest word
        ("SmartCh|ain"). Cells wrap at spaces only; a too-wide table scrolls inside .table. */
     .rendered th, .rendered td { overflow-wrap: normal; }
-    .rendered th { background: var(--bar); color: var(--label); font-weight: 600; }
-    .rendered tbody tr:nth-child(even) td { background: rgba(255,255,255,.025); }
-    .note-img { display: block; max-width: 100%; border-radius: 5px; margin: 6px 0; cursor: zoom-in; border: 1px solid var(--line); }
+    .rendered th { background: var(--luna-list-color-column-header); color: var(--label); font-weight: 700; }
+    .rendered td { background: var(--luna-list-color-list-body); }
+    .rendered tbody tr:nth-child(even) td { background: #1F2022; }
+    .note-img { display: block; max-width: 100%; border-radius: 2px; margin: 6px 0; cursor: zoom-in; border: var(--stroke) solid var(--L); }
     .missing-img { color: var(--bad); font-size: 11px; }
-    .hint { display: none; justify-content: space-between; gap: 10px; padding: 7px 16px 9px; background: var(--well); color: var(--faint); font-size: 11px; border-top: 1px solid var(--line); }
+    .hint { display: none; justify-content: space-between; gap: 10px; padding: 6px 14px 8px; background: var(--luna-list-color-list-body); color: var(--faint); border-top: var(--stroke) solid var(--L); }
     .editing .hint { display: flex; }
     .hint > span:last-child { flex: none; }
-    .hint button { background: none; border: 0; color: var(--dim); cursor: pointer; padding: 2px 3px; font-size: 11px; }
-    .hint button:hover { color: var(--text); }
+    .hint button { color: var(--luna-list-tools-text); padding: 2px 3px; }
+    .hint button:hover { color: var(--luna-list-tools-text-hover); }
 
-    #empty { color: var(--dim); text-align: center; padding: 28px 16px; font-size: 12px; }
-    #empty b { color: var(--text); font-weight: 600; }
+    #empty { color: var(--dim); text-align: center; padding: 28px 16px; }
+    #empty b { color: var(--text); }
 
-    /* ---- diagnostics, lightbox, toast ---- */
-    #diag { border-top: 1px solid var(--line); background: var(--well); padding: 10px 14px; font: 11px/1.5 var(--mono); color: var(--dim); max-height: 40%; overflow: auto; }
+    /* ---- diagnostics, lightbox, toast (no pattern; kit surfaces) ---- */
+    #diag { border-top: var(--stroke) solid var(--L); background: var(--luna-list-color-column-header); padding: 10px 12px; font: 400 11px/1.5 var(--mono); color: var(--dim); max-height: 40%; overflow: auto; }
     #diag b { color: var(--label); }
-    #diag button { font: 11px -apple-system, sans-serif; background: var(--raised); border: 1px solid var(--line2); border-radius: 4px; padding: 2px 8px; cursor: pointer; margin-top: 6px; }
+    #diag button { font: 700 11px var(--luna-list-font-family); height: 24px; background: var(--field); border: var(--stroke) solid var(--L); border-radius: var(--r); padding: 0 8px; margin-top: 6px; color: var(--luna-list-tools-text); }
     #diag .ok { color: var(--green); } #diag .bad { color: var(--bad); }
     #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; z-index: 20; cursor: zoom-out; padding: 12px; }
-    #lightbox img { max-width: 100%; max-height: 100%; border-radius: 4px; }
-    #toast { position: fixed; left: 10px; right: 10px; bottom: 10px; max-height: 40%; overflow: auto; cursor: pointer; user-select: text; font: 11px/1.45 Menlo, monospace; background: #3a1f1d; border: 1px solid #6b2f2a; color: #ffd2cc; border-radius: 6px; padding: 7px 10px; font-size: 12px; z-index: 30; }
-    #toast.info { background: #1d2a1d; border-color: #2f5a2f; color: #cdeccd; }
+    #lightbox img { max-width: 100%; max-height: 100%; border-radius: 2px; }
+    #toast { position: fixed; left: 8px; right: 8px; bottom: 8px; max-height: 40%; overflow: auto; cursor: pointer; user-select: text; font: 400 11px/1.45 var(--mono);
+      background: #3a1f1d; border: var(--stroke) solid #6b2f2a; color: #ffd2cc; border-radius: var(--r); padding: 7px 10px; z-index: 30; }
+    #toast.info { background: var(--luna-list-footer-action); border-color: var(--luna-list-footer-action-border); color: var(--luna-list-footer-heading); }
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <header>
     <div class="top">
-      <div id="status">Connecting…</div>
-      <button class="icon" id="menu-button" title="More">⋯</button>
+      <div id="status" role="status">Connecting…</div>
+      <button class="tbtn" id="menu-button" type="button" aria-label="More" title="More" aria-expanded="false" aria-controls="menu">
+        <svg viewBox="0 0 16 4" aria-hidden="true"><circle cx="2" cy="2" r="1.6" fill="currentColor"/><circle cx="8" cy="2" r="1.6" fill="currentColor"/><circle cx="14" cy="2" r="1.6" fill="currentColor"/></svg>
+      </button>
     </div>
-    <div class="modes" role="tablist">
-      <button data-mode="selected" title="Notes for what is selected in LUNA">Selected</button>
-      <button data-mode="noted" title="Every track and bus that has a note">With notes</button>
-      <button data-mode="all" title="Every track and bus">All</button>
+    <div class="modes" role="group" aria-label="Show">
+      <button type="button" data-mode="selected" aria-pressed="false" title="Notes for what is selected in LUNA">Selected</button>
+      <button type="button" data-mode="noted" aria-pressed="false" title="Every track and bus that has a note">With notes</button>
+      <button type="button" data-mode="all" aria-pressed="false" title="Every track and bus">All</button>
     </div>
-    <input id="search" type="search" placeholder="Search notes and names" autocomplete="off" spellcheck="false">
+    <div class="search"><input id="search" type="search" aria-label="Search notes and names" autocomplete="off" spellcheck="false"></div>
   </header>
   <div id="menu" hidden>
-    <button data-act="collapse">Collapse all</button>
-    <button data-act="expand">Expand all</button>
-    <hr>
-    <button data-act="copy">Copy all notes as Markdown</button>
-    <button data-act="import" hidden>Import Track Notes…</button>
-    <button data-act="cleanup">Remove unused images</button>
-    <hr>
-    <button data-act="diag">Diagnostics</button>
-    <button data-act="reload">Reload Margin</button>
+    <button type="button" data-act="collapse">Collapse all</button>
+    <button type="button" data-act="expand">Expand all</button>
+    <button type="button" data-act="copy">Copy all notes as Markdown</button>
+    <button type="button" data-act="import" hidden>Import Track Notes…</button>
+    <button type="button" data-act="cleanup">Remove unused images</button>
+    <button type="button" data-act="diag">Diagnostics</button>
+    <button type="button" data-act="reload">Reload Margin</button>
   </div>
   <div id="banner" hidden>
     <span id="banner-text"></span>
-    <button id="banner-yes">Import</button>
-    <button id="banner-no" class="plain">Not now</button>
+    <button id="banner-yes" type="button">Import</button>
+    <button id="banner-no" type="button" class="plain">Not now</button>
   </div>
   <main id="pads">
     <div id="mix-slot"></div>

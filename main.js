@@ -399,7 +399,7 @@ function createPad(id) {
       <span class="meta">
         <span class="tasks" hidden></span>
         <span class="updated"></span>
-        <button class="icon pick" type="button" title="Select in LUNA">◎</button>
+        <button class="pick" type="button" title="Select in LUNA" aria-label="Select in LUNA">◎</button>
       </span>
     </div>
     <div class="body">
@@ -571,7 +571,7 @@ function renderNow() {
     if (root.children[index] !== pad.el) root.insertBefore(pad.el, root.children[index] ?? null);
     paintPad(pad, row);
   });
-  for (const b of document.querySelectorAll('.modes button')) b.classList.toggle('on', b.dataset.mode === view.mode && !query.trim());
+  for (const b of document.querySelectorAll('.modes button')) b.setAttribute('aria-pressed', String(b.dataset.mode === view.mode && !query.trim()));
   const empty = $('empty');
   empty.hidden = !session || rows.length > 0;
   if (!session) empty.textContent = '';
@@ -772,17 +772,30 @@ function wireToolbar() {
     }
   };
   const menu = $('menu');
-  $('menu-button').onclick = (e) => {
+  const menuButton = $('menu-button');
+  const showMenu = (open) => {
+    menu.hidden = !open;
+    menuButton.setAttribute('aria-expanded', String(open));
+  };
+  menuButton.onclick = (e) => {
     e.stopPropagation();
-    menu.hidden = !menu.hidden;
+    showMenu(menu.hidden);
   };
   document.addEventListener('click', (e) => {
-    if (!menu.hidden && !menu.contains(e.target)) menu.hidden = true;
+    if (!menu.hidden && !menu.contains(e.target)) showMenu(false);
+  });
+  // Escape is LUNA's key: claim it only while the menu is open, and only inside it.
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    showMenu(false);
+    menuButton.focus();
   });
   menu.onclick = async (e) => {
     const act = e.target.dataset.act;
     if (!act) return;
-    menu.hidden = true;
+    showMenu(false);
     if (act === 'reload') {
       // LUNA keeps a closed panel's page running; this loads Margin's files afresh.
       for (const pad of pads.values()) finishEditing(pad);

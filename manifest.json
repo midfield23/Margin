@@ -2,7 +2,7 @@
     "package_name": "Margin",
     "id": "com.tobaccoroadstudios.margin",
     "title": "Margin",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "manufacturer": "Tobacco Road Studios",
     "description": "Notes for every track and bus, in LUNA's side panel. Markdown, checklists and pasted images, plus a pad for the whole mix. Saved in the session.",
     "categories": ["Session Management", "Workflow"],

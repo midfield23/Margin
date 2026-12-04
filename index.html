@@ -158,13 +158,13 @@
     #empty b { color: var(--text); }
 
     /* ---- diagnostics, lightbox, toast (no pattern; kit surfaces) ---- */
-    #diag { border-top: var(--stroke) solid var(--L); background: var(--luna-list-color-column-header); padding: 10px 12px; font: 400 11px/1.5 var(--mono); color: var(--dim); max-height: 40%; overflow: auto; }
+    #diag { border-top: var(--stroke) solid var(--L); background: var(--luna-list-color-column-header); padding: 10px 12px; font: 400 11px/1.5 var(--mono); color: var(--dim); max-height: 40%; overflow: auto; overflow-wrap: anywhere; }
     #diag b { color: var(--label); }
     #diag button { font: 700 11px var(--luna-list-font-family); height: 24px; background: var(--field); border: var(--stroke) solid var(--L); border-radius: var(--r); padding: 0 8px; margin-top: 6px; color: var(--luna-list-tools-text); }
     #diag .ok { color: var(--green); } #diag .bad { color: var(--bad); }
     #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; z-index: 20; cursor: zoom-out; padding: 12px; }
     #lightbox img { max-width: 100%; max-height: 100%; border-radius: 2px; }
-    #toast { position: fixed; left: 8px; right: 8px; bottom: 8px; max-height: 40%; overflow: auto; cursor: pointer; user-select: text; font: 400 11px/1.45 var(--mono);
+    #toast { position: fixed; left: 8px; right: 8px; bottom: 8px; max-height: 40%; overflow: auto; overflow-wrap: anywhere; cursor: pointer; user-select: text; font: 400 11px/1.45 var(--mono);
       background: #3a1f1d; border: var(--stroke) solid #6b2f2a; color: #ffd2cc; border-radius: var(--r); padding: 7px 10px; z-index: 30; }
     #toast.info { background: var(--luna-list-footer-action); border-color: var(--luna-list-footer-action-border); color: var(--luna-list-footer-heading); }
     [hidden] { display: none !important; }

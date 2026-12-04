@@ -67,9 +67,15 @@ const BADGE = { track: '', bus: 'BUS', folder: 'FOLDER', master: 'MASTER', mix: 
 
 /** Show any error on screen: inside LUNA there is no console to read. */
 function reportError(where, e) {
-  const msg = e?.stack ?? e?.message ?? String(e);
+  // WebKit (LUNA's web view) leaves the message out of error.stack, so show both.
+  const message = e?.message ?? String(e);
+  const stack = String(e?.stack ?? '')
+    .split('\n')
+    .filter((l) => l && !(message && l.includes(message)))
+    .slice(0, 4)
+    .map((l) => l.replace(/[a-z-]+:\/\/[^/]+\//g, '')); // ua-content://<id>/main.js:1:2 → main.js:1:2
   console.error(where, e);
-  toast(`Margin error (${where}): ${String(msg).split('\n').slice(0, 3).join(' ⟶ ')}`);
+  toast(`Margin error (${where}): ${[message, ...stack].join(' ⟶ ')}`);
 }
 window.addEventListener('error', (e) => reportError('page', e.error ?? e.message));
 window.addEventListener('unhandledrejection', (e) => reportError('async', e.reason));
@@ -682,6 +688,33 @@ async function runImport() {
   render();
 }
 
+// LUNA reports a session change through both sessions.focused and sessions.items, and a
+// session opened from a template may not answer watches until it has finished loading. So
+// rebinds run one at a time, and a failed one is retried while a session is open, instead of
+// leaving the panel on "No session open".
+let binding = Promise.resolve();
+let bindFailures = 0;
+const BIND_RETRIES = 6;
+function rebind() {
+  binding = binding.then(bindSession).then(
+    () => {
+      bindFailures = 0;
+    },
+    (e) => {
+      if (luna.sessions.current() && bindFailures < BIND_RETRIES) {
+        bindFailures += 1;
+        $('status').textContent = 'Opening session…';
+        console.warn('rebind failed, retrying', e);
+        setTimeout(rebind, 500 * bindFailures);
+      } else {
+        bindFailures = 0;
+        reportError('session', e);
+      }
+    },
+  );
+  return binding;
+}
+
 async function bindSession() {
   await saveAllNow();
   releaseAll(releases);
@@ -852,8 +885,8 @@ async function connect() {
   // Keys typed into a note or the search field are left to them.
   Luna.bindShortcuts(luna);
   await luna.sessions.ready();
-  luna.sessions.focused.onChange(bindSession);
-  luna.sessions.items.onChange(bindSession);
+  luna.sessions.focused.onChange(rebind);
+  luna.sessions.items.onChange(rebind);
   // The status line must follow the connection both ways: after a drop the SDK reconnects,
   // re-subscribes and reloads by itself, and the page re-binds so nothing is left stale.
   let dropped = false;
@@ -866,7 +899,7 @@ async function connect() {
       $('status').textContent = 'Disconnected from LUNA. Use ⋯ › Reload Margin';
     } else if (state === 'connected' && dropped) {
       dropped = false;
-      bindSession().catch((e) => reportError('reconnect', e));
+      rebind();
     }
   });
   // LUNA removes the page when the session closes: save whatever is still being typed.
@@ -877,7 +910,7 @@ async function connect() {
   window.addEventListener('resize', () => {
     for (const pad of pads.values()) if (pad.editor) fitHeight(pad.editor.ta);
   });
-  await bindSession();
+  await rebind();
 }
 
 connect();

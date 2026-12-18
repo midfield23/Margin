@@ -5,6 +5,8 @@
 const $ = (id) => document.getElementById(id);
 const SAVE_DELAY_MS = 400;
 const PREFS_KEY = `${Margin.ID}.view`;
+/** Text size steps, as a fraction of LUNA's own size. ⋯ › Text size moves one step at a time. */
+const TEXT_SIZES = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
 
 let luna;
 let session;
@@ -23,10 +25,34 @@ let diagOpen = false;
 function loadView() {
   try {
     const v = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}');
-    return { mode: ['selected', 'noted', 'all'].includes(v.mode) ? v.mode : 'selected', mixOpen: v.mixOpen !== false };
+    return {
+      mode: ['selected', 'noted', 'all'].includes(v.mode) ? v.mode : 'selected',
+      mixOpen: v.mixOpen !== false,
+      textSize: TEXT_SIZES.includes(v.textSize) ? v.textSize : 1,
+    };
   } catch {
-    return { mode: 'selected', mixOpen: true };
+    return { mode: 'selected', mixOpen: true, textSize: 1 };
   }
+}
+
+/** Scales every font in the page at once (index.html writes its sizes in --u). */
+function applyTextSize() {
+  document.documentElement.style.setProperty('--ui', String(view.textSize));
+  const i = TEXT_SIZES.indexOf(view.textSize);
+  $('size-value').textContent = `${Math.round(view.textSize * 100)}%`;
+  document.querySelector('#menu [data-size="-1"]').disabled = i <= 0;
+  document.querySelector('#menu [data-size="1"]').disabled = i >= TEXT_SIZES.length - 1;
+}
+
+function stepTextSize(step) {
+  const i = TEXT_SIZES.indexOf(view.textSize);
+  const next = step === 0 ? 1 : TEXT_SIZES[Math.max(0, Math.min(TEXT_SIZES.length - 1, i + step))];
+  if (next === view.textSize) return;
+  view.textSize = next;
+  saveView();
+  applyTextSize();
+  // Open editors grow with their text.
+  for (const pad of pads.values()) if (pad.editor) fitHeight(pad.editor.ta);
 }
 
 function saveView() {
@@ -655,7 +681,7 @@ function paintPad(pad, row) {
   pad.badge.textContent = BADGE[row.kind] ?? '';
   pad.badge.hidden = !BADGE[row.kind];
   pad.swatch.style.background = row.color || '';
-  pad.head.style.paddingLeft = `${8 + Math.min(row.depth, 4) * 10}px`;
+  pad.head.style.paddingLeft = `calc(8px + ${Math.min(row.depth, 4) * 10} * var(--u))`;
   pad.pick.hidden = row.kind === 'mix';
   pad.updated.textContent = ago(row.updated);
   pad.updated.title = row.updated ? `Edited ${new Date(row.updated).toLocaleString()}` : '';
@@ -957,6 +983,12 @@ function wireToolbar() {
     menuButton.focus();
   });
   menu.onclick = async (e) => {
+    // Text size stays open so it can be stepped more than once.
+    const size = e.target.closest('[data-size]');
+    if (size) {
+      stepTextSize(Number(size.dataset.size));
+      return;
+    }
     const act = e.target.dataset.act;
     if (!act) return;
     showMenu(false);
@@ -1001,6 +1033,7 @@ function wireToolbar() {
 }
 
 async function connect() {
+  applyTextSize();
   wireToolbar();
   wireTableMenu();
   for (;;) {

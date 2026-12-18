@@ -174,15 +174,18 @@ const MarginMarkdown = (() => {
         }
       } else if (line.includes('|') && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]) && lines[i + 1].includes('-')) {
         breakBlock();
+        // The table, its rows and cells carry their source line and column, for editTable.
+        const top = base + i;
         const head = cells(line);
         i += 2;
         const rows = [];
         while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') rows.push(cells(lines[i++]));
         i--;
-        const td = (tag, c) => `<${tag}>${inline(c, imageUrl)}</${tag}>`;
+        const td = (tag, c, k) => `<${tag} data-col="${k}">${inline(c, imageUrl)}</${tag}>`;
         out.push(
-          `<div class="table"><table><thead><tr>${head.map((c) => td('th', c)).join('')}</tr></thead>` +
-            `<tbody>${rows.map((r) => `<tr>${head.map((_, k) => td('td', r[k] ?? '')).join('')}</tr>`).join('')}</tbody></table></div>`,
+          `<div class="table" data-table="${top}" data-cols="${head.length}"><table>` +
+            `<thead><tr data-line="${top}">${head.map((c, k) => td('th', c, k)).join('')}</tr></thead>` +
+            `<tbody>${rows.map((r, n) => `<tr data-line="${top + 2 + n}">${head.map((_, k) => td('td', r[k] ?? '', k)).join('')}</tr>`).join('')}</tbody></table></div>`,
         );
       } else if ((m = /^(#{1,6}) (.*)$/.exec(line))) {
         breakBlock();
@@ -305,7 +308,98 @@ const MarginMarkdown = (() => {
     return [...String(text ?? '').matchAll(/!\[[^\]]*\]\(margin:([A-Za-z0-9_-]+)\)/g)].map((m) => m[1]);
   }
 
-  return { render, renderRange, blocks, toggleTask, taskCounts, imageIds, escape: esc };
+  // ---- table edits -------------------------------------------------------------------
+  //
+  // Rows and columns are added and removed on the note's source, as toggleTask does for
+  // checkboxes. Only the lines that change are rewritten, as `| a | b |`; a table inside a
+  // quote or callout keeps its `>` marks.
+
+  /** A line's quote marks ("> > "). Each repeat must eat a >, so no runaway backtracking. */
+  const QUOTE_MARKS = /^(?:[ \t]*>[ ]?)*/;
+  const quoteMarks = (line) => QUOTE_MARKS.exec(line)[0];
+  const depthOf = (marks) => marks.split('>').length - 1;
+  /** A row's cells as written, escaped pipes kept, so the row can be put back together. */
+  const rawCells = (s) => {
+    s = s.trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    return s.split(/(?<!\\)\|/).map((c) => c.trim());
+  };
+  const rowLine = (marks, cs) => `${marks}| ${cs.join(' | ')} |`.replace(/ +$/, '');
+
+  /**
+   * The table whose header is source line `top`: { marks, rows } with rows the source lines
+   * of the header, the rule and each body row, in order. null if no table starts there.
+   */
+  function tableAt(lines, top) {
+    const head = lines[top];
+    const rule = lines[top + 1];
+    if (head === undefined || rule === undefined) return null;
+    const marks = quoteMarks(head);
+    const body = (l) => l.slice(quoteMarks(l).length);
+    if (!body(head).includes('|') || !TABLE_RULE.test(body(rule)) || !body(rule).includes('-')) return null;
+    const depth = depthOf(marks);
+    const rows = [top, top + 1];
+    for (let i = top + 2; i < lines.length; i++) {
+      const m = quoteMarks(lines[i]);
+      const d = depthOf(m);
+      // A row without its > marks still belongs to the quote (lazy continuation).
+      if ((d !== depth && d !== 0) || !body(lines[i]).includes('|') || body(lines[i]).trim() === '') break;
+      rows.push(i);
+    }
+    return { marks, rows };
+  }
+
+  /**
+   * Add or remove a row or column of the table whose header is source line `top`.
+   * op: 'rowAbove' | 'rowBelow' | 'deleteRow' (at: a row's source line), or
+   *     'colLeft' | 'colRight' | 'deleteCol' (at: a column, from 0).
+   * A new row goes below the header whether asked above or below it; the header row and a
+   * table's last column cannot be removed. Anything else returns the text unchanged.
+   */
+  function editTable(text, top, op, at) {
+    const lines = String(text ?? '').split('\n');
+    const t = tableAt(lines, top);
+    if (!t) return text;
+    const ruleLine = top + 1;
+    const width = rawCells(lines[top].slice(t.marks.length)).length;
+    const parse = (i) => {
+      const marks = quoteMarks(lines[i]);
+      return { marks: marks || (depthOf(t.marks) ? t.marks : ''), cs: rawCells(lines[i].slice(marks.length)) };
+    };
+
+    if (op === 'rowAbove' || op === 'rowBelow') {
+      if (!t.rows.includes(at)) return text;
+      const after = at <= ruleLine ? ruleLine : op === 'rowAbove' ? at - 1 : at;
+      lines.splice(after + 1, 0, rowLine(t.marks, Array(width).fill('')));
+      return lines.join('\n');
+    }
+    if (op === 'deleteRow') {
+      if (!t.rows.includes(at) || at <= ruleLine) return text;
+      lines.splice(at, 1);
+      return lines.join('\n');
+    }
+    if (op === 'colLeft' || op === 'colRight' || op === 'deleteCol') {
+      if (!Number.isInteger(at) || at < 0 || at >= width) return text;
+      if (op === 'deleteCol' && width < 2) return text;
+      const k = op === 'colRight' ? at + 1 : at;
+      for (const i of t.rows) {
+        const { marks, cs } = parse(i);
+        if (op === 'deleteCol') {
+          if (k >= cs.length) continue; // a short row has nothing there
+          cs.splice(k, 1);
+        } else {
+          while (cs.length < k) cs.push(i === ruleLine ? '---' : '');
+          cs.splice(k, 0, i === ruleLine ? '---' : '');
+        }
+        lines[i] = rowLine(marks, cs);
+      }
+      return lines.join('\n');
+    }
+    return text;
+  }
+
+  return { render, renderRange, blocks, toggleTask, taskCounts, imageIds, editTable, escape: esc };
 })();
 
 globalThis.MarginMarkdown = MarginMarkdown;

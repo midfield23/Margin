@@ -13,6 +13,9 @@ Notes for every track and bus in LUNA, in the side panel next to the Timeline or
 - **Markdown.** `**bold**`, `*italic*`, `# headings`, lists, `> quotes`, `` `code` ``, and
   `- [ ]` checklists you can tick in the panel, Obsidian callouts (`> [!tip] Title`, folding
   with `-` or `+`), pipe tables, `==highlights==` and `[[wiki links]]`. A pad's header counts open and done items.
+- **Tables.** **+ Row** and **+ Column** under a table add to its end. Right-click a cell to
+  insert a row above or below it, a column left or right of it, or delete its row or column.
+  A deletion can be undone from the message that follows it.
 - **Images.** Paste a screenshot or drop an image onto a pad. It is shrunk to fit
   1600 px and about 600 KB, and saved in the session.
 - **Saved in the session.** Notes travel with the session to another computer. They never

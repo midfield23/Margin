@@ -55,6 +55,13 @@
       box-shadow: 0 6px 18px rgba(0,0,0,.45); }
     #menu button { display: block; width: 100%; height: var(--luna-list-size-row-height); text-align: left; padding: 0 10px; border-radius: 2px; color: var(--text); white-space: nowrap; }
     #menu button:hover, #menu button:focus-visible { background: var(--luna-list-color-selected-row); outline: none; }
+    /* A table cell's menu: the same surface, opened where the cell was right-clicked. */
+    #table-menu { position: fixed; z-index: 15; background: var(--luna-list-color-column-header); border: var(--stroke) solid var(--L); border-radius: var(--r);
+      padding: 4px; min-width: 170px; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+    #table-menu button { display: block; width: 100%; height: var(--luna-list-size-row-height); text-align: left; padding: 0 10px; border-radius: 2px; color: var(--text); white-space: nowrap; }
+    #table-menu button:hover:not(:disabled), #table-menu button:focus-visible { background: var(--luna-list-color-selected-row); outline: none; }
+    #table-menu button:disabled { color: var(--faint); }
+    #table-menu hr { border: 0; border-top: var(--stroke) solid var(--L); margin: 4px 2px; }
 
     /* Import offer: a footer-style band with one blue action. */
     #banner { flex: none; background: var(--luna-list-color-column-header); color: var(--label); border-bottom: var(--stroke) solid var(--L);
@@ -146,6 +153,14 @@
     .rendered th { background: var(--luna-list-color-column-header); color: var(--label); font-weight: 700; }
     .rendered td { background: var(--luna-list-color-list-body); }
     .rendered tbody tr:nth-child(even) td { background: #1F2022; }
+    .rendered th:empty::after, .rendered td:empty::after { content: '\a0'; } /* a new, empty row keeps its height */
+    /* + Row and + Column under a table: faint until the table's block is hovered. */
+    .rendered .blk-table .table { margin-bottom: 2px; }
+    .table-tools { display: flex; gap: 2px; justify-content: flex-end; height: 18px; opacity: 0; transition: opacity .12s; }
+    .blk:hover .table-tools { opacity: 1; }
+    .table-tools button { font: 400 11px var(--luna-list-font-family); color: var(--luna-list-tools-text); padding: 0 5px; border-radius: 2px; cursor: pointer; }
+    .table-tools button:hover { color: var(--luna-list-tools-text-hover); background: rgba(255,255,255,.05); }
+    .source .table-tools { display: none; }
     .note-img { display: block; max-width: 100%; border-radius: 2px; margin: 6px 0; cursor: zoom-in; border: var(--stroke) solid var(--L); }
     .missing-img { color: var(--bad); font-size: 11px; }
     .hint { display: none; justify-content: space-between; gap: 10px; padding: 6px 14px 8px; background: var(--luna-list-color-list-body); color: var(--faint); border-top: var(--stroke) solid var(--L); }
@@ -166,6 +181,7 @@
     #lightbox img { max-width: 100%; max-height: 100%; border-radius: 2px; }
     #toast { position: fixed; left: 8px; right: 8px; bottom: 8px; max-height: 40%; overflow: auto; overflow-wrap: anywhere; cursor: pointer; user-select: text; font: 400 11px/1.45 var(--mono);
       background: #3a1f1d; border: var(--stroke) solid #6b2f2a; color: #ffd2cc; border-radius: var(--r); padding: 7px 10px; z-index: 30; }
+    #toast .undo { font: 700 11px var(--luna-list-font-family); color: inherit; text-decoration: underline; padding: 0 4px; margin-left: 4px; }
     #toast.info { background: var(--luna-list-footer-action); border-color: var(--luna-list-footer-action-border); color: var(--luna-list-footer-heading); }
     [hidden] { display: none !important; }
   </style>
@@ -193,6 +209,15 @@
     <button type="button" data-act="cleanup">Remove unused images</button>
     <button type="button" data-act="diag">Diagnostics</button>
     <button type="button" data-act="reload">Reload Margin</button>
+  </div>
+  <div id="table-menu" role="menu" hidden>
+    <button type="button" role="menuitem" data-op="rowAbove">Insert row above</button>
+    <button type="button" role="menuitem" data-op="rowBelow">Insert row below</button>
+    <button type="button" role="menuitem" data-op="colLeft">Insert column left</button>
+    <button type="button" role="menuitem" data-op="colRight">Insert column right</button>
+    <hr>
+    <button type="button" role="menuitem" data-op="deleteRow">Delete row</button>
+    <button type="button" role="menuitem" data-op="deleteCol">Delete column</button>
   </div>
   <div id="banner" hidden>
     <span id="banner-text"></span>

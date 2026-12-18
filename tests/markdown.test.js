@@ -10,7 +10,7 @@ describe('markdown', () => {
   });
 
   it('turns <br> into a line break and nothing else', () => {
-    expect(md.render('| a | b |\n|---|---|\n| bloom <br> | one<br>two<br> |')).toContain('<td>bloom</td><td>one<br>two</td>');
+    expect(md.render('| a | b |\n|---|---|\n| bloom <br> | one<br>two<br> |')).toContain('<td data-col="0">bloom</td><td data-col="1">one<br>two</td>');
     expect(md.render('x<BR/>y<br />z')).toBe('<p>x<br>y<br>z</p>');
     expect(md.render('`a<br>b`')).toBe('<p><code>a&lt;br&gt;b</code></p>');
     expect(md.render('<br onclick=1>')).toBe('<p>&lt;br onclick=1&gt;</p>');
@@ -87,8 +87,11 @@ describe('Obsidian flavour', () => {
   });
 
   it('renders pipe tables', () => {
-    expect(html).toContain('<thead><tr><th>Situation</th><th>Bus</th></tr></thead>');
-    expect(html).toContain('<tr><td>Need bigger hits</td><td>PUNCH</td></tr><tr><td>Gritty</td><td>DIRT 1</td></tr>');
+    expect(html).toContain('<div class="table" data-table="9" data-cols="2"><table>');
+    expect(html).toContain('<thead><tr data-line="9"><th data-col="0">Situation</th><th data-col="1">Bus</th></tr></thead>');
+    expect(html).toContain(
+      '<tr data-line="11"><td data-col="0">Need bigger hits</td><td data-col="1">PUNCH</td></tr><tr data-line="12"><td data-col="0">Gritty</td><td data-col="1">DIRT 1</td></tr>',
+    );
   });
 
   it('renders a plain quote holding a list, highlights and wiki links', () => {
@@ -116,7 +119,8 @@ describe('blocks', () => {
 
   it('renders one block with its source line numbers', () => {
     expect(md.renderRange(note, 3, 4)).toContain('<input type="checkbox" data-line="4">');
-    expect(md.renderRange(note, 8, 10)).toContain('<td>1</td>');
+    expect(md.renderRange(note, 8, 10)).toContain('data-table="8" data-cols="2"><table><thead><tr data-line="8">');
+    expect(md.renderRange(note, 8, 10)).toContain('<tr data-line="10"><td data-col="0">1</td>');
   });
 });
 
@@ -139,5 +143,58 @@ describe('lazy continuation', () => {
 describe('line endings', () => {
   it('reads notes with Windows line endings', () => {
     expect(md.render('# Head\r\n> [!tip] T\r\nbody')).toBe('<h3>Head</h3><div class="callout callout-tip"><div class="callout-title">T</div><div class="callout-body"><p>body</p></div></div>');
+  });
+});
+
+describe('editTable', () => {
+  const t = ['Intro', '', '| Song | Key |', '|:---|---:|', '| One | A |', '| Two | B\\|C |', '', 'after'].join('\n');
+  const lines = (text) => text.split('\n');
+
+  it('adds a row below or above a row, and below the header from the header', () => {
+    expect(lines(md.editTable(t, 2, 'rowBelow', 4)).slice(2, 7)).toEqual(['| Song | Key |', '|:---|---:|', '| One | A |', '|  |  |', '| Two | B\\|C |']);
+    expect(lines(md.editTable(t, 2, 'rowAbove', 4))[4]).toBe('|  |  |');
+    expect(lines(md.editTable(t, 2, 'rowAbove', 2))[4]).toBe('|  |  |');
+    expect(lines(md.editTable(t, 2, 'rowBelow', 5))[6]).toBe('|  |  |');
+    expect(md.render(md.editTable(t, 2, 'rowBelow', 5))).toContain('<tr data-line="6"><td data-col="0"></td><td data-col="1"></td></tr>');
+  });
+
+  it('deletes body rows only', () => {
+    expect(lines(md.editTable(t, 2, 'deleteRow', 4)).slice(2)).toEqual(['| Song | Key |', '|:---|---:|', '| Two | B\\|C |', '', 'after']);
+    expect(md.editTable(t, 2, 'deleteRow', 2)).toBe(t);
+    expect(md.editTable(t, 2, 'deleteRow', 3)).toBe(t);
+    expect(md.editTable(t, 2, 'deleteRow', 7)).toBe(t);
+  });
+
+  it('adds columns left and right, keeping alignment and escaped pipes', () => {
+    expect(lines(md.editTable(t, 2, 'colRight', 0)).slice(2, 6)).toEqual(['| Song |  | Key |', '| :--- | --- | ---: |', '| One |  | A |', '| Two |  | B\\|C |']);
+    expect(lines(md.editTable(t, 2, 'colLeft', 0))[2]).toBe('|  | Song | Key |');
+    expect(lines(md.editTable(t, 2, 'colRight', 1))[3]).toBe('| :--- | ---: | --- |');
+    expect(md.render(md.editTable(t, 2, 'colRight', 1))).toContain('data-cols="3"');
+  });
+
+  it('deletes a column, but never the last one', () => {
+    const one = md.editTable(t, 2, 'deleteCol', 0);
+    expect(lines(one).slice(2, 6)).toEqual(['| Key |', '| ---: |', '| A |', '| B\\|C |']);
+    expect(md.editTable(one, 2, 'deleteCol', 0)).toBe(one);
+    expect(md.editTable(t, 2, 'deleteCol', 2)).toBe(t);
+  });
+
+  it('pads short rows when a column goes past them', () => {
+    const ragged = '| a | b | c |\n|---|---|---|\n| 1 |';
+    expect(md.editTable(ragged, 0, 'colRight', 2).split('\n')[2]).toBe('| 1 |  |  |  |');
+    expect(md.editTable(ragged, 0, 'deleteCol', 2).split('\n')[2]).toBe('| 1 |');
+  });
+
+  it('keeps a table inside a callout quoted', () => {
+    const c = ['> [!note] Keys', '> | a | b |', '> |---|---|', '> | 1 | 2 |', '', 'x'].join('\n');
+    expect(md.editTable(c, 1, 'rowBelow', 3).split('\n')[4]).toBe('> |  |  |');
+    expect(md.editTable(c, 1, 'colRight', 1).split('\n').slice(1, 4)).toEqual(['> | a | b |  |', '> | --- | --- | --- |', '> | 1 | 2 |  |']);
+    expect(md.render(md.editTable(c, 1, 'rowBelow', 3))).toContain('<tr data-line="4">');
+  });
+
+  it('leaves text that is not a table alone', () => {
+    expect(md.editTable(t, 0, 'rowBelow', 0)).toBe(t);
+    expect(md.editTable(t, 4, 'rowBelow', 4)).toBe(t);
+    expect(md.editTable(t, 2, 'nonsense', 0)).toBe(t);
   });
 });

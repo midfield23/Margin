@@ -246,6 +246,117 @@ function paintRendered(pad) {
   pad.rendered.innerHTML = parts
     .map((b) => `<div class="blk blk-${b.kind}" data-start="${b.start}" data-end="${b.end}">${MarginMarkdown.renderRange(text, b.start, b.end, { imageUrl })}</div>`)
     .join('');
+  for (const t of pad.rendered.querySelectorAll('.table[data-table]')) t.insertAdjacentHTML('afterend', TABLE_TOOLS);
+}
+
+// ---- tables -----------------------------------------------------------------------------
+//
+// Under each table, + Row and + Column add to its end; right-clicking a cell offers to add
+// or remove that cell's row or column. MarginMarkdown.editTable rewrites the note's source.
+// A deletion can be undone from the toast, since notes are kept out of LUNA's undo.
+
+const TABLE_TOOLS =
+  '<div class="table-tools" title="Right-click a cell to insert or delete its row or column">' +
+  '<button type="button" data-op="rowBelow">+ Row</button><button type="button" data-op="colRight">+ Column</button></div>';
+
+/**
+ * Source line `n` as drawn on screen, as it is in the note now: lines after an open block
+ * move by however many lines that block gained or lost since the screen was drawn.
+ */
+function liveLine(pad, n) {
+  const ed = pad.editor;
+  return ed && !ed.whole && n > ed.start ? n + (ed.end - ed.origEnd) : n;
+}
+
+function editTable(pad, top, op, at) {
+  finishEditing(pad, { repaint: false });
+  const before = pad.text;
+  const after = MarginMarkdown.editTable(before, top, op, at);
+  if (after === before) return paintRendered(pad);
+  setText(pad, after);
+  saveNow(pad.id);
+  paintRendered(pad);
+  if (op === 'deleteRow' || op === 'deleteCol') {
+    undoToast(op === 'deleteRow' ? 'Row deleted' : 'Column deleted', () => {
+      if (pad.text !== after) return; // the note has changed since: undoing would lose that
+      finishEditing(pad, { repaint: false });
+      setText(pad, before);
+      saveNow(pad.id);
+      paintRendered(pad);
+    });
+  }
+}
+
+function undoToast(message, undo) {
+  toast(message, 'info');
+  const el = $('toast');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'undo';
+  button.textContent = 'Undo';
+  button.onclick = (e) => {
+    e.stopPropagation();
+    el.hidden = true;
+    undo();
+  };
+  el.append(' ', button);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), 6000);
+}
+
+/** The table menu's target: { pad, top, line, col }, set when it opens. */
+let tableTarget = null;
+
+function showTableMenu(pad, cell, x, y) {
+  const table = cell.closest('.table[data-table]');
+  const top = liveLine(pad, Number(table.dataset.table));
+  const line = liveLine(pad, Number(cell.closest('tr').dataset.line));
+  tableTarget = { pad, top, line, col: Number(cell.dataset.col) };
+  const menu = $('table-menu');
+  menu.querySelector('[data-op=deleteRow]').disabled = cell.tagName === 'TH';
+  menu.querySelector('[data-op=deleteCol]').disabled = Number(table.dataset.cols) < 2;
+  menu.hidden = false;
+  // Keep it on screen in a narrow panel.
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
+  menu.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 4))}px`;
+  menu.querySelector('button:not(:disabled)')?.focus();
+}
+
+function hideTableMenu() {
+  $('table-menu').hidden = true;
+  tableTarget = null;
+}
+
+function wireTableMenu() {
+  const menu = $('table-menu');
+  menu.onmousedown = (e) => e.preventDefault(); // keep focus, and any open block, where it is
+  menu.onclick = (e) => {
+    const op = e.target.closest('button')?.dataset.op;
+    const t = tableTarget;
+    if (!op || !t || e.target.disabled) return;
+    hideTableMenu();
+    editTable(t.pad, t.top, op, op.startsWith('row') || op === 'deleteRow' ? t.line : t.col);
+  };
+  document.addEventListener('mousedown', (e) => {
+    if (!menu.hidden && !menu.contains(e.target)) hideTableMenu();
+  });
+  document.addEventListener('scroll', () => hideTableMenu(), true);
+  // Escape is LUNA's key: claim it only while the menu is open, and only inside it.
+  menu.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      hideTableMenu();
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const items = [...menu.querySelectorAll('button:not(:disabled)')];
+      const k = items.indexOf(document.activeElement);
+      items[(k + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+    }
+  });
 }
 
 /** Close the open textarea, if any, and show the note formatted. */
@@ -440,6 +551,20 @@ function createPad(id) {
   // pointer can be found before anything is repainted.
   pad.rendered.onmousedown = (e) => {
     if (e.target.tagName === 'TEXTAREA' || e.button !== 0) return;
+    const tools = e.target.closest('.table-tools');
+    if (tools) {
+      // Acted on at mousedown, like a checkbox: the blur that follows repaints the pad.
+      e.preventDefault();
+      const op = e.target.closest('button')?.dataset.op;
+      const table = tools.previousElementSibling;
+      if (!op || !table?.dataset.table) return;
+      const top = liveLine(pad, Number(table.dataset.table));
+      if (op === 'rowBelow') {
+        const last = table.querySelector('tbody tr:last-child');
+        editTable(pad, top, op, last ? liveLine(pad, Number(last.dataset.line)) : top);
+      } else editTable(pad, top, op, Number(table.dataset.cols) - 1);
+      return;
+    }
     const box = e.target.closest('input[type=checkbox]');
     if (box) {
       e.preventDefault();
@@ -476,6 +601,12 @@ function createPad(id) {
     }
     finishEditing(pad, { repaint: false });
     editBlockAt(pad, start, caretLine ?? 'end');
+  };
+  pad.rendered.oncontextmenu = (e) => {
+    const cell = e.target.closest('.table[data-table] th, .table[data-table] td');
+    if (!cell || e.target.closest('textarea')) return; // anything else keeps the usual menu
+    e.preventDefault();
+    showTableMenu(pad, cell, e.clientX, e.clientY);
   };
 
   el.querySelector('.add-image').onmousedown = (e) => e.preventDefault(); // keep the textarea focused
@@ -871,6 +1002,7 @@ function wireToolbar() {
 
 async function connect() {
   wireToolbar();
+  wireTableMenu();
   for (;;) {
     try {
       // Inside LUNA the page URL carries ?port=; in a browser this falls back to LUNA on localhost.

@@ -21,7 +21,8 @@ Notes for every track and bus in LUNA, in the side panel next to the Timeline or
 - **Saved in the session.** Notes travel with the session to another computer. They never
   go into LUNA's undo history, so ⌘Z only undoes your mix.
 - **◎** on a pad's header selects that track or bus in LUNA.
-- **⋯ menu:** collapse or expand all, copy every note as one Markdown document (for a
+- **⋯ menu:** collapse or expand all, **Text size** (85% to 200%, remembered for every
+  session; it scales all of Margin's text and the rows that hold it, like a root font size), copy every note as one Markdown document (for a
   revision email), import notes from elderberry's Track Notes, remove images no note uses,
   and Diagnostics.
 

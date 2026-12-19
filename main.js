@@ -927,6 +927,111 @@ async function bindSession() {
   offerImport(bound);
 }
 
+// ---- markdown import --------------------------------------------------------------------
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/** The plan for what is in the import box now, or null with nothing to read. */
+function importPlanNow() {
+  const text = $('import-text').value;
+  if (!session || !text.trim()) return null;
+  return Margin.importPlan(session, text);
+}
+
+function paintImportSummary() {
+  const plan = importPlanNow();
+  const out = $('import-summary');
+  const go = $('import-go');
+  if (!plan) {
+    out.innerHTML = session ? '' : 'No session open.';
+    go.disabled = true;
+    go.textContent = 'Import';
+    return;
+  }
+  const count = (c) => plan.items.filter((i) => i.change === c).length;
+  const changing = plan.items.filter((i) => i.change !== 'same');
+  const parts = [];
+  if (!plan.items.length) parts.push('No section names a channel in this session.');
+  else parts.push(`${count('replace')} to replace, ${count('new')} new, ${count('same')} already the same.`);
+  if (changing.length) parts.push(`<ul>${changing.map((i) => `<li>${esc(i.name)}${i.change === 'new' ? ' (new)' : ''}</li>`).join('')}</ul>`);
+  const pics = changing.filter((i) => i.dropsImages);
+  if (pics.length) {
+    parts.push(`<div class="warn">Pictures in ${pics.map((i) => esc(i.name)).join(', ')} will no longer be shown; “Remove unused images” deletes them.</div>`);
+  }
+  if (plan.unmatched.length) parts.push(`<div class="warn">No channel left for: ${plan.unmatched.map(esc).join(', ')}</div>`);
+  if (plan.keptHeadings.length) {
+    parts.push(`<div>Kept as note text (no channel has the name): ${plan.keptHeadings.map((h) => esc(h.count > 1 ? `${h.name} ×${h.count}` : h.name)).join(', ')}</div>`);
+  }
+  out.innerHTML = parts.join('');
+  go.disabled = changing.length === 0;
+  go.textContent = changing.length ? `Import ${changing.length} note${changing.length === 1 ? '' : 's'}` : 'Import';
+}
+
+function showImporter(open) {
+  $('importer').hidden = !open;
+  if (open) {
+    $('import-text').value = '';
+    paintImportSummary();
+    $('import-text').focus();
+  } else {
+    $('menu-button').focus();
+  }
+}
+
+async function runMarkdownImport() {
+  const bound = session;
+  const plan = importPlanNow();
+  if (!bound || !plan) return;
+  $('import-go').disabled = true;
+  try {
+    for (const pad of pads.values()) finishEditing(pad);
+    await saveAllNow();
+    const n = await Margin.applyImport(bound, Margin.importPlan(bound, $('import-text').value));
+    showImporter(false);
+    toast(`Imported ${n} note${n === 1 ? '' : 's'}`, 'info');
+  } catch (e) {
+    toast(`Import failed: ${e.message ?? e}`);
+    $('import-go').disabled = false;
+  }
+  render();
+}
+
+function wireImporter() {
+  const sheet = $('importer');
+  $('import-text').oninput = paintImportSummary;
+  $('import-cancel').onclick = () => showImporter(false);
+  $('import-go').onclick = runMarkdownImport;
+  // Escape is LUNA's key: claim it only while the sheet is open, and only inside it.
+  sheet.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    showImporter(false);
+  });
+  const isFile = (e) => [...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file');
+  sheet.addEventListener('dragover', (e) => {
+    if (!isFile(e)) return;
+    e.preventDefault();
+    sheet.classList.add('drop');
+  });
+  sheet.addEventListener('dragleave', (e) => {
+    if (!sheet.contains(e.relatedTarget)) sheet.classList.remove('drop');
+  });
+  sheet.addEventListener('drop', async (e) => {
+    sheet.classList.remove('drop');
+    const file = [...(e.dataTransfer?.files ?? [])][0];
+    if (!file) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      $('import-text').value = await file.text();
+    } catch (err) {
+      toast(`Could not read ${file.name}: ${err.message ?? err}`);
+    }
+    paintImportSummary();
+  });
+}
+
 // ---- toolbar ----------------------------------------------------------------------------
 
 function copyText(text) {
@@ -1007,6 +1112,8 @@ function wireToolbar() {
       copyText(Margin.exportMarkdown(session));
     } else if (act === 'import') {
       runImport();
+    } else if (act === 'import-md') {
+      showImporter(true);
     } else if (act === 'cleanup') {
       await saveAllNow();
       const n = await Margin.removeUnusedImages(session);
@@ -1036,6 +1143,7 @@ async function connect() {
   applyTextSize();
   wireToolbar();
   wireTableMenu();
+  wireImporter();
   for (;;) {
     try {
       // Inside LUNA the page URL carries ?port=; in a browser this falls back to LUNA on localhost.

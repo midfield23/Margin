@@ -314,6 +314,92 @@ const Margin = {
     return `${parts.join('\n\n')}\n`;
   },
 
+  /** A name as import compares it: case and runs of spaces ignored. */
+  importKey(name) {
+    return String(name ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  },
+
+  /**
+   * Read a markdown document in exportMarkdown's format and work out what importing it would
+   * change. A `## heading` starts a section only when it names "Mix notes" or a channel in this
+   * session; any other `##` line stays inside the note above it, since notes have headings of
+   * their own. When several channels share a name, the nth section with that name goes to the
+   * nth such channel, counting those that already have a note first (the export writes only
+   * those), each group in LUNA's order. The `# title` line is ignored. A note that differs only
+   * in blank lines or spaces at its start or end counts as the same.
+   *
+   * Resolves to `{ items, unmatched, keptHeadings }`:
+   *   items         `[{ id, name, text, change: 'new'|'replace'|'same', dropsImages }]`
+   *   unmatched     section names left over once every channel of that name had one
+   *   keptHeadings  `##` lines that named nothing and were kept as note text, with counts
+   */
+  importPlan(session, markdown) {
+    const channels = Margin.channels(session, { includeHidden: true });
+    const byName = new Map(); // key -> [channel ids: noted ones first, each group in LUNA's order]
+    const hasNote = (id) => Margin.note(session, id).text.trim() !== '';
+    for (const ch of [...channels.filter((c) => hasNote(c.id)), ...channels.filter((c) => !hasNote(c.id))]) {
+      const k = Margin.importKey(ch.name.value ?? ch.id);
+      if (!byName.has(k)) byName.set(k, []);
+      byName.get(k).push(ch.id);
+    }
+    const mixKey = Margin.importKey('Mix notes');
+    const sections = [];
+    const kept = new Map();
+    let current = null;
+    let fence = false;
+    let started = false;
+    for (const line of String(markdown ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+      if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+      const h = !fence && /^## (.+?)\s*$/.exec(line);
+      if (h) {
+        const k = Margin.importKey(h[1]);
+        if (k === mixKey || byName.has(k)) {
+          current = { name: h[1].trim(), key: k, lines: [] };
+          sections.push(current);
+          started = true;
+          continue;
+        }
+        kept.set(h[1].trim(), (kept.get(h[1].trim()) ?? 0) + 1);
+      }
+      if (!started) continue; // the # title and anything before the first section
+      current.lines.push(line);
+    }
+
+    const used = new Map(); // key -> how many sections of that name so far
+    const items = [];
+    const unmatched = [];
+    for (const s of sections) {
+      let id;
+      if (s.key === mixKey) {
+        id = (used.get(mixKey) ?? 0) === 0 ? Margin.MIX_ID : undefined;
+      } else {
+        id = byName.get(s.key)[used.get(s.key) ?? 0];
+      }
+      used.set(s.key, (used.get(s.key) ?? 0) + 1);
+      if (!id) {
+        unmatched.push(s.name);
+        continue;
+      }
+      const text = s.lines.join('\n').replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '');
+      const old = Margin.note(session, id).text;
+      const change = old.trim() === text.trim() ? 'same' : old.trim() === '' ? 'new' : 'replace';
+      const dropsImages = change !== 'same' && MarginMarkdown.imageIds(old).some((i) => !text.includes(i));
+      items.push({ id, name: id === Margin.MIX_ID ? 'Mix notes' : s.name, text, change, dropsImages });
+    }
+    return { items, unmatched, keptHeadings: [...kept].map(([name, count]) => ({ name, count })) };
+  },
+
+  /** Write a plan's new and changed notes; resolves to how many were written. */
+  async applyImport(session, plan, now = Date.now()) {
+    let n = 0;
+    for (const item of plan.items) {
+      if (item.change === 'same') continue;
+      await Margin.setText(session, item.id, item.text, now);
+      n++;
+    }
+    return n;
+  },
+
   // ---- diagnostics ----------------------------------------------------------------------
 
   /** What LUNA reports as selected, resolved to channels, for the diagnostics strip. */

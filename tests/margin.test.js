@@ -205,3 +205,89 @@ describe('preview of Obsidian notes', () => {
     expect(Margin.preview('> - quoted item')).toBe('quoted item');
   });
 });
+
+describe('Markdown import', () => {
+  async function withCrushes() {
+    const engine = new Luna.MockEngine();
+    engine.addSession('abc', { name: 'Demo', tracks: ['Vocal'] });
+    engine.addBus('abc', 'crush1', { name: '// CRUSH', busType: 'aux' });
+    engine.addBus('abc', 'crush2', { name: '//  CRUSH', busType: 'aux' });
+    await engine.settled();
+    const luna = await Luna.connect({ port_: engine.port() });
+    const session = await luna.session();
+    await Margin.load(session);
+    return { engine, session };
+  }
+
+  it('reads what the export writes back into the same channels', async () => {
+    const { engine, session } = await connected();
+    await Margin.setText(session, 'Vocal', '## Chain\n\nPro-Q › Pro-C', 1);
+    await Margin.setText(session, 'verb', '- [ ] shorten', 1);
+    await Margin.setText(session, Margin.MIX_ID, 'louder', 1);
+    await engine.settled();
+    const md = Margin.exportMarkdown(session);
+    const plan = Margin.importPlan(session, md);
+    expect(plan.items.map((i) => [i.id, i.change])).toEqual([
+      [Margin.MIX_ID, 'same'],
+      ['Vocal', 'same'],
+      ['verb', 'same'],
+    ]);
+    expect(plan.items.find((i) => i.id === 'Vocal').text).toBe('## Chain\n\nPro-Q › Pro-C');
+    expect(plan.keptHeadings).toEqual([{ name: 'Chain', count: 1 }]);
+  });
+
+  it('replaces and adds notes, matching names whatever their case and spacing', async () => {
+    const { engine, session } = await connected();
+    await Margin.setText(session, 'Bass', 'old', 1);
+    await engine.settled();
+    const plan = Margin.importPlan(session, '# Template\n\n## bass\n\nnew bass\n\n##  Drum   Bus \n\nglue\n');
+    expect(plan.items.map((i) => [i.id, i.change, i.text])).toEqual([
+      ['Bass', 'replace', 'new bass'],
+      ['drumbus', 'new', 'glue'],
+    ]);
+    expect(await Margin.applyImport(session, plan, 5)).toBe(2);
+    await engine.settled();
+    expect(Margin.note(session, 'Bass')).toMatchObject({ text: 'new bass', updated: 5 });
+    expect(Margin.note(session, 'drumbus').text).toBe('glue');
+    expect(Margin.note(session, 'Vocal').text).toBe(''); // not in the document: untouched
+  });
+
+  it('gives channels that share a name their sections in order, and reports extras', async () => {
+    const { session } = await withCrushes();
+    const plan = Margin.importPlan(session, '## // CRUSH\n\none\n\n## // CRUSH\n\ntwo\n\n## // CRUSH\n\nthree\n');
+    expect(plan.items.map((i) => [i.id, i.text])).toEqual([
+      ['crush1', 'one'],
+      ['crush2', 'two'],
+    ]);
+    expect(plan.unmatched).toEqual(['// CRUSH']);
+  });
+
+  it('does not split a note at a ## line inside a code block', async () => {
+    const { session } = await connected();
+    const plan = Margin.importPlan(session, '## Vocal\n\n```\n## Bass\n```\n');
+    expect(plan.items.map((i) => [i.id, i.text])).toEqual([['Vocal', '```\n## Bass\n```']]);
+  });
+
+  it('gives a shared name to the channel that has a note before an empty one', async () => {
+    const { engine, session } = await withCrushes();
+    await Margin.setText(session, 'crush2', 'the return', 1);
+    await engine.settled();
+    const plan = Margin.importPlan(session, '## // CRUSH\n\nthe return\n');
+    expect(plan.items.map((i) => [i.id, i.change])).toEqual([['crush2', 'same']]);
+  });
+
+  it('counts a note that differs only in outer blank lines as the same', async () => {
+    const { engine, session } = await connected();
+    await Margin.setText(session, 'Vocal', '\n >[!Tip] x\n', 1);
+    await engine.settled();
+    expect(Margin.importPlan(session, '## Vocal\n\n >[!Tip] x\n').items[0].change).toBe('same');
+  });
+
+  it('warns when a replaced note had a picture', async () => {
+    const { engine, session } = await connected();
+    await Margin.setText(session, 'Vocal', 'see ![shot](margin:img1)', 1);
+    await engine.settled();
+    const plan = Margin.importPlan(session, '## Vocal\n\nno picture now\n');
+    expect(plan.items[0]).toMatchObject({ change: 'replace', dropsImages: true });
+  });
+});

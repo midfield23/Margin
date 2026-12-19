@@ -23,8 +23,14 @@ Notes for every track and bus in LUNA, in the side panel next to the Timeline or
 - **◎** on a pad's header selects that track or bus in LUNA.
 - **⋯ menu:** collapse or expand all, **Text size** (85% to 200%, remembered for every
   session; it scales all of Margin's text and the rows that hold it, like a root font size), copy every note as one Markdown document (for a
-  revision email), import notes from elderberry's Track Notes, remove images no note uses,
+  revision email), import notes from Markdown, import notes from elderberry's Track Notes, remove images no note uses,
   and Diagnostics.
+- **Import from Markdown.** Paste or drop a document in the format **Copy all notes as
+  Markdown** makes. Each `## Name` section replaces the note of the channel with that name,
+  so notes kept elsewhere (an Obsidian vault, a template's notes) can be brought in at once.
+  Margin shows what will change before anything is written. A `##` line that names no
+  channel stays inside the note above it. When channels share a name, sections go first to
+  the ones that already have a note, in LUNA's order.
 
 ## Install
 

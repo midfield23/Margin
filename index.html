@@ -199,6 +199,23 @@
       background: #3a1f1d; border: var(--stroke) solid #6b2f2a; color: #ffd2cc; border-radius: var(--r); padding: 7px 10px; z-index: 30; }
     #toast .undo { font: 700 calc(11 * var(--u)) var(--luna-list-font-family); color: inherit; text-decoration: underline; padding: 0 4px; margin-left: 4px; }
     #toast.info { background: var(--luna-list-footer-action); border-color: var(--luna-list-footer-action-border); color: var(--luna-list-footer-heading); }
+    /* Markdown import: a sheet over the pads. Paste or drop the document, check the summary, import. */
+    #importer { position: fixed; inset: 0; z-index: 15; background: var(--luna-list-color-list-body); display: flex; flex-direction: column;
+      gap: 8px; padding: var(--luna-list-tools-inset); }
+    #importer h2 { margin: 0; font-size: calc(12 * var(--u)); color: var(--luna-list-color-text-title); }
+    #importer p { margin: 0; color: var(--dim); }
+    #import-text { flex: 1; min-height: calc(80 * var(--u)); resize: none; overflow: auto; padding: 8px 10px; background: var(--well); border: var(--stroke) solid var(--L);
+      border-radius: var(--r); font: calc(11 * var(--u))/1.45 var(--mono); }
+    #import-text:focus { border-color: var(--focus); }
+    #importer.drop #import-text { outline: 2px dashed var(--focus); outline-offset: -4px; }
+    #import-summary { max-height: 35%; overflow: auto; color: var(--label); overflow-wrap: anywhere; }
+    #import-summary ul { margin: 4px 0 0; padding-left: 18px; color: var(--dim); }
+    #import-summary .warn { color: #f0a23b; }
+    #importer .actions { display: flex; gap: var(--luna-list-footer-action-gap-column); justify-content: flex-end; }
+    #importer .actions button { height: var(--luna-list-footer-action-height); padding: 0 10px; border-radius: var(--luna-list-footer-action-radius);
+      background: var(--luna-list-footer-action); box-shadow: inset 0 0 0 var(--stroke) var(--luna-list-footer-action-border); color: var(--luna-list-footer-heading); }
+    #importer .actions button.plain { background: var(--field); box-shadow: inset 0 0 0 var(--stroke) var(--L); color: var(--luna-list-tools-text); }
+    #importer .actions button:disabled { opacity: .45; cursor: default; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -227,6 +244,7 @@
       <button type="button" data-size="1" aria-label="Larger text" title="Larger">+</button>
     </div>
     <button type="button" data-act="copy">Copy all notes as Markdown</button>
+    <button type="button" data-act="import-md">Import notes from Markdown…</button>
     <button type="button" data-act="import" hidden>Import Track Notes…</button>
     <button type="button" data-act="cleanup">Remove unused images</button>
     <button type="button" data-act="diag">Diagnostics</button>
@@ -253,6 +271,16 @@
   </main>
   <div id="diag" hidden></div>
   <div id="lightbox" hidden><img alt=""></div>
+  <div id="importer" hidden role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <h2 id="import-title">Import notes from Markdown</h2>
+    <p>Paste a document in the format “Copy all notes as Markdown” makes, or drop a .md file here. Each <b>## Name</b> section replaces the note of the channel with that name.</p>
+    <textarea id="import-text" spellcheck="false" aria-label="Markdown to import"></textarea>
+    <div id="import-summary" aria-live="polite"></div>
+    <div class="actions">
+      <button id="import-cancel" type="button" class="plain">Cancel</button>
+      <button id="import-go" type="button" disabled>Import</button>
+    </div>
+  </div>
   <div id="toast" hidden></div>
   <input id="file" type="file" accept="image/*" hidden>
   <script src="vendor/luna.global.js"></script>
